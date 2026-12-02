@@ -38,6 +38,19 @@ jobs:
           Copy-Item "$ff/bin/avcodec-*.dll","$ff/bin/avutil-*.dll","$ff/bin/swresample-*.dll" out/
           Copy-Item pc/vcam-install.ps1, pc/vcam-uninstall.ps1 out/
           Get-ChildItem out
+      - name: Add Sora font (SIL OFL) next to the app
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out/fonts -Force | Out-Null
+          Invoke-WebRequest "https://github.com/google/fonts/raw/main/ofl/sora/Sora%5Bwght%5D.ttf" -OutFile sora-vf.ttf
+          python -m pip install --quiet fonttools
+          python -m fontTools.varLib.instancer sora-vf.ttf wght=400 -o out/fonts/Sora-Regular.ttf
+          if ($LASTEXITCODE -ne 0) { throw 'Sora regular failed' }
+          python -m fontTools.varLib.instancer sora-vf.ttf wght=600 -o out/fonts/Sora-SemiBold.ttf
+          if ($LASTEXITCODE -ne 0) { throw 'Sora semibold failed' }
+          Set-Content out/fonts/README.txt "Sora typeface, SIL Open Font License 1.1 - https://github.com/sora-xor/sora-font"
+          Get-ChildItem out/fonts
       - uses: actions/upload-artifact@v4
         with:
           name: usbcam-vcam

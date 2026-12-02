@@ -214,7 +214,7 @@ static Pal pal_dark() {
     Pal p;
     p.surf = Hx(0x111318); p.card = Hx(0x1C1E24); p.high = Hx(0x2B2E36); p.pop = Hx(0x262930); p.stage = Hx(0x0B0C10);
     p.onSurf = Hx(0xECEAF2); p.onVar = Hx(0xCFCEDA); p.outl = Hx(0x8E90A0); p.outV = Hx(0x363944);
-    p.pri = Hx(0xAEBFFF); p.onPri = Hx(0x12236F); p.secC = Hx(0x3A3F5C); p.onSecC = Hx(0xE4E6FF);
+    p.pri = Hx(0xFF8A3D); p.onPri = Hx(0x3B1700); p.secC = Hx(0x4A2E1C); p.onSecC = Hx(0xFFE3D2);   // brand orange
     p.ok = Hx(0x7FE0A0); p.okC = Hx(0x0F4A2C); p.onOkC = Hx(0xB4F7CB);
     p.warn = Hx(0xFFC36B); p.warnC = Hx(0x57400B); p.onWarnC = Hx(0xFFE2B0);
     p.err = Hx(0xFFB4AB); p.errC = Hx(0x8C0A12); p.onErrC = Hx(0xFFE1DD);
@@ -224,7 +224,7 @@ static Pal pal_light() {
     Pal p;
     p.surf = Hx(0xF6F5FB); p.card = Hx(0xFFFFFF); p.high = Hx(0xE7E7F0); p.pop = Hx(0xFFFFFF); p.stage = Hx(0xE2E3EC);
     p.onSurf = Hx(0x14151B); p.onVar = Hx(0x3B3D48); p.outl = Hx(0x6B6E7C); p.outV = Hx(0xD3D5E0);
-    p.pri = Hx(0x3446B0); p.onPri = Hx(0xFFFFFF); p.secC = Hx(0xDDE2FF); p.onSecC = Hx(0x0F1640);
+    p.pri = Hx(0xC24A00); p.onPri = Hx(0xFFFFFF); p.secC = Hx(0xFFDCC8); p.onSecC = Hx(0x3A1400);   // brand orange (darker tone for contrast on light)
     p.ok = Hx(0x146B3A); p.okC = Hx(0xC3F2D3); p.onOkC = Hx(0x00210E);
     p.warn = Hx(0x7A4600); p.warnC = Hx(0xFFE2B8); p.onWarnC = Hx(0x2A1400);
     p.err = Hx(0xAF1414); p.errC = Hx(0xFFDAD6); p.onErrC = Hx(0x410002);
@@ -735,15 +735,20 @@ static void build_ui(float sc) {
     f_body = f_small = f_label = f_title = f_head = nullptr;
     char wd[MAX_PATH]; UINT wn = GetWindowsDirectoryA(wd, MAX_PATH);
     std::string fdir = std::string(wn ? wd : "C:\\Windows") + "\\Fonts\\";
-    std::string reg = fdir + "segoeui.ttf", semi = fdir + "seguisb.ttf";
+    char md[MAX_PATH]; DWORD mn = GetModuleFileNameA(nullptr, md, MAX_PATH);
+    std::string edir = mn ? std::string(md, mn) : std::string();
+    { size_t k = edir.find_last_of("\\/"); edir = k == std::string::npos ? std::string() : edir.substr(0, k + 1); }
+    std::string reg = edir + "fonts\\Sora-Regular.ttf", semi = edir + "fonts\\Sora-SemiBold.ttf";
+    float fz = 0.95f;   // Sora runs wider than Segoe UI, so the big sizes are trimmed a little
+    if (GetFileAttributesA(reg.c_str()) == INVALID_FILE_ATTRIBUTES) { fz = 1.0f; reg = fdir + "segoeui.ttf"; semi = fdir + "seguisb.ttf"; }   // Sora missing: Segoe UI
     if (GetFileAttributesA(reg.c_str()) != INVALID_FILE_ATTRIBUTES) {
         if (GetFileAttributesA(semi.c_str()) == INVALID_FILE_ATTRIBUTES) semi = reg;
         ImFontConfig fc; fc.OversampleH = 2; fc.OversampleV = 2;   // smooth, even strokes
-        f_body = io.Fonts->AddFontFromFileTTF(reg.c_str(), 18.0f * sc, &fc);     // body (default font)
-        f_small = io.Fonts->AddFontFromFileTTF(reg.c_str(), 16.0f * sc, &fc);    // supporting text (never smaller than 16)
-        f_label = io.Fonts->AddFontFromFileTTF(semi.c_str(), 17.0f * sc, &fc);   // buttons, chips, field labels
-        f_title = io.Fonts->AddFontFromFileTTF(semi.c_str(), 22.0f * sc, &fc);   // card titles
-        f_head = io.Fonts->AddFontFromFileTTF(semi.c_str(), 26.0f * sc, &fc);    // app name / empty-state headline
+        f_body = io.Fonts->AddFontFromFileTTF(reg.c_str(), 18.0f * fz * sc, &fc);     // body (default font)
+        f_small = io.Fonts->AddFontFromFileTTF(reg.c_str(), 16.0f * sc, &fc);         // supporting text (never smaller than 16)
+        f_label = io.Fonts->AddFontFromFileTTF(semi.c_str(), 17.0f * fz * sc, &fc);   // buttons, chips, field labels
+        f_title = io.Fonts->AddFontFromFileTTF(semi.c_str(), 22.0f * fz * sc, &fc);   // card titles
+        f_head = io.Fonts->AddFontFromFileTTF(semi.c_str(), 26.0f * fz * sc, &fc);    // app name / empty-state headline
     } else io.FontGlobalScale = sc * 1.2f;
     ImGuiStyle& st = ImGui::GetStyle();
     st = ImGuiStyle();
