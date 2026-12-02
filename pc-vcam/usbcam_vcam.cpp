@@ -44,6 +44,7 @@ struct Cfg { std::string cam; int w = 0, h = 0, fps = 0, br = 0, ll = -1; bool s
 static std::atomic<bool> g_run{true};
 static std::atomic<int> g_mirror{0};
 static std::atomic<bool> g_vcam_on{false};
+static std::atomic<bool> g_gui_visible{false};  // GUI window not minimised => preview frames are wanted
 static std::atomic<bool> g_gui_active{false};   // GUI window visible => keep the phone streaming
 static std::atomic<bool> g_restart{false};      // GUI changed the picture settings => restart the phone session
 static std::mutex g_cfgmu;                      // guards g_cfg (the GUI changes it while a session runs)
@@ -522,7 +523,7 @@ static void session() {
                 if (g_dom == 0) { if (lm > -50 && lm < 3000) g_dom = 2; else if (lb > -50 && lb < 3000) g_dom = 1; else g_dom = 3; }
                 if (g_dom == 1 || g_dom == 2) { g_lat_sum_us += (int64_t)((g_dom == 2 ? lm : lb) * 1000.0); g_lat_n++; }
             }
-            if (g_gui_active) preview_push(out);
+            if (g_gui_active && g_gui_visible) preview_push(out);
             t0 = t2;
         }
     }

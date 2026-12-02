@@ -410,6 +410,37 @@ static void MetricRow(int icon, const char* label, const char* value, float frac
 }
 // small label above a field
 static void FieldLabel(const char* t) { TextC(f_label, g_pal.onVar, t); Gap(4); }
+
+// real slider: thin track, filled part, round thumb. Value text above. released = true on the frame the drag ends after a change.
+static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* unit, bool* released) {
+    const float sc = g_sc, th = 32.0f * sc, trk = 4.0f * sc, kr = 10.0f * sc;
+    char tx[48]; snprintf(tx, sizeof tx, "%d %s", *v, unit);
+    TextC(f_label, g_pal.onSurf, tx); Gap(4);
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x;
+    ImGui::InvisibleButton(id, ImVec2(w, th));
+    bool act = ImGui::IsItemActive(), hov = ImGui::IsItemHovered();
+    if (hov || act) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    float x0 = p.x + kr, x1 = p.x + w - kr, cy = p.y + th * 0.5f;
+    bool ch = false;
+    if (act && x1 > x0) {
+        float t = (ImGui::GetIO().MousePos.x - x0) / (x1 - x0); t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+        int nv = lo + (int)(t * (float)(hi - lo) + 0.5f);
+        if (nv != *v) { *v = nv; ch = true; }
+    }
+    int& edited = *ImGui::GetStateStorage()->GetIntRef(ImGui::GetItemID(), 0);
+    if (ch) edited = 1;
+    *released = false;
+    if (ImGui::IsItemDeactivated()) { if (edited) *released = true; edited = 0; }
+    float t = (float)(*v - lo) / (float)(hi - lo), kx = x0 + (x1 - x0) * t;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(ImVec2(x0 - kr, cy - trk * 0.5f), ImVec2(x1 + kr, cy + trk * 0.5f), Cu(g_pal.outV), trk * 0.5f);
+    dl->AddRectFilled(ImVec2(x0 - kr, cy - trk * 0.5f), ImVec2(kx, cy + trk * 0.5f), Cu(g_pal.pri), trk * 0.5f);
+    if (hov || act) { ImVec4 hc = g_pal.pri; hc.w = act ? 0.24f : 0.14f; dl->AddCircleFilled(ImVec2(kx, cy), kr * 1.7f, Cu(hc)); }
+    dl->AddCircleFilled(ImVec2(kx, cy), kr, Cu(g_pal.pri));
+    return ch;
+}
+
 // M3 segmented button (32dp); returns the (possibly new) selected index
 static int Segmented(const char* id, const char* const* lab, int n, int sel) {
     const float sc = g_sc, h = 36.0f * sc;
@@ -776,7 +807,7 @@ static void gui_loop() {
     SDL_Texture* tex = nullptr; int tw = 0, th = 0, tfmt = -1;
     bool have_frame = false, running = true;
     StatusLatch latch;
-    g_gui_active = true;
+    g_gui_active = true; g_gui_visible = true;
     { std::string r = up_read_result(); if (!r.empty()) up_toast(r); }   // "Updated to ..." / "The update did not finish"
     int64_t next_auto = now_us() + 6000000;   // first automatic update check 6 s after start, then every 6 hours
     std::string snack; double snack_t0 = -100.0;
@@ -790,7 +821,7 @@ static void gui_loop() {
         if (g_up.quit.load()) running = false;   // the update script takes over once this program has exited
         if (gs.s.auto_update && UCV_BUILD > 0 && now_us() >= next_auto) { next_auto = now_us() + 6LL * 3600 * 1000000; up_check_async(false); }
         bool mini = (SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED) != 0;
-        g_gui_active = !mini;
+        g_gui_visible = !mini;   // minimised: keep the phone streaming (g_gui_active stays on), only skip the preview work
         if (mini) { SDL_Delay(150); continue; }
 
         bool newf = false;
@@ -1114,7 +1145,7 @@ static void gui_loop() {
                     Gap(GUT);
                     if (changed) { commit_selection(gs); gui_apply(gs.s, true); }
                 }
-                FieldLabel("Quality");
+                FieldLabel("Bitrate");
                 static const char* const qLab[2] = { "Automatic", "Manual" };
                 int qsel = gs.s.br == 0 ? 0 : 1;
                 int qn = Segmented("##q", qLab, 2, qsel);
@@ -1122,9 +1153,8 @@ static void gui_loop() {
                 if (gs.s.br != 0) {
                     Gap(8);
                     int mb = gs.s.br / 1000000; if (mb < 2) mb = 2;
-                    ImGui::SetNextItemWidth(-1);
-                    if (ImGui::SliderInt("##br", &mb, 2, 60, "%d Mbit/s")) gs.s.br = mb * 1000000;
-                    bool done = ImGui::IsItemDeactivatedAfterEdit();
+                    bool done = false;
+                    if (BitrateSlider("##br", &mb, 2, 60, "Mbit/s", &done)) gs.s.br = mb * 1000000;
                     if (done) gui_apply(gs.s, true);
                 }
             }
@@ -1162,7 +1192,7 @@ static void gui_loop() {
         SDL_RenderPresent(ren);
     }
 
-    g_gui_active = false;
+    g_gui_active = false; g_gui_visible = false;
     ImGui_ImplSDLRenderer2_Shutdown();
     ImGui_ImplSDL2_Shutdown();
     ImGui::DestroyContext();
