@@ -446,7 +446,10 @@ class Streamer(private val ctx: Context, private val onStatus: (String) -> Unit)
             return cam.createCaptureRequest(if (cfg.tpl > 0) cfg.tpl else CameraDevice.TEMPLATE_RECORD).apply {
                 for (o in curOuts) addTarget(o)
                 set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, aeRange ?: Range(cfg.fps, cfg.fps))
-                if (cfg.nostab) set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+                // Electronic stabilisation holds back several frames (measured on Realme 7: ~140 ms instead of ~250 ms at 4K), so it is off
+                // in low-latency mode (default). Turn "low latency" off in the app if you want a stabilised picture while holding the phone.
+                if ((cfg.nostab || cfg.ll >= 1) && camChars?.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)?.contains(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF) == true)
+                    set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
                 if (cfg.zoom > 0f && Build.VERSION.SDK_INT >= 30) set(CaptureRequest.CONTROL_ZOOM_RATIO, cfg.zoom)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                 if (cfg.ll >= 1) fastIsp(this, camChars)  // less ISP work per frame, only modes the camera lists
