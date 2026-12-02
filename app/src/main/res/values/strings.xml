@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">UsbCam</string>
+    <string name="app_name">Timbra</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="got_it">Got it</string>
     <string name="menu_device_info">Device info</string>
     <string name="menu_about">About</string>
-    <string name="about_title">About UsbCam</string>
-    <string name="about_body">UsbCam turns your phone into a camera for your PC. Plug in the USB cable, then open OBS or the UsbCam viewer.\n\nVersion %1$s</string>
+    <string name="about_title">About Timbra</string>
+    <string name="about_body">Timbra turns your phone into a camera for your PC. Plug in the USB cable, then open OBS or the Timbra viewer.\n\nVersion %1$s</string>
 
     <!-- status card -->
     <string name="st_streaming">Streaming to PC</string>
@@ -23,7 +23,7 @@
     <string name="st_problem_text">The camera could not start. Close other camera apps, then try again.</string>
     <string name="st_try_again">Try again</string>
     <string name="st_noperm">Camera permission is off</string>
-    <string name="st_noperm_text">UsbCam needs the camera to work. Allow the Camera permission, then come back.</string>
+    <string name="st_noperm_text">Timbra needs the camera to work. Allow the Camera permission, then come back.</string>
     <string name="st_fix_perm">Allow camera</string>
     <string name="st_starting">Starting…</string>
     <string name="st_starting_text">Getting the camera ready.</string>
@@ -79,7 +79,7 @@
     <string name="update_version">Version %1$s (build %2$d)</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>
-    <string name="update_uptodate">UsbCam is up to date.</string>
+    <string name="update_uptodate">Timbra is up to date.</string>
     <string name="update_failed">Couldn’t check for updates. Check your internet connection and try again.</string>
     <string name="update_title">Update available</string>
     <string name="update_msg">%1$s\n\nYou have: %2$s\n\nWhat’s new\n%3$s</string>
@@ -92,7 +92,7 @@
     <string name="update_pct">%1$d%%</string>
     <string name="update_dl_failed">The download didn’t finish. Try again.</string>
     <string name="update_perm_title">Allow installing updates</string>
-    <string name="update_perm_msg">Android needs your OK once before UsbCam can install its own updates. Tap Open settings, switch on “Allow from this source”, then come back and the update will continue.</string>
+    <string name="update_perm_msg">Android needs your OK once before Timbra can install its own updates. Tap Open settings, switch on “Allow from this source”, then come back and the update will continue.</string>
     <string name="update_open_settings">Open settings</string>
     <string name="advanced">Advanced</string>
     <string name="device_info">Device info</string>
@@ -115,9 +115,9 @@
     <string name="info_unavailable">Camera information is unavailable.</string>
     <string name="pc_note">The PC viewer and the OBS source use these settings unless you choose custom values on the PC.</string>
     <string name="open_preview">Camera preview</string>
-    <string name="quit">Quit UsbCam</string>
-    <string name="quit_title">Quit UsbCam?</string>
-    <string name="quit_message">This stops streaming and closes the camera. Your PC will lose the picture until you open UsbCam again.</string>
+    <string name="quit">Quit Timbra</string>
+    <string name="quit_title">Quit Timbra?</string>
+    <string name="quit_message">This stops streaming and closes the camera. Your PC will lose the picture until you open Timbra again.</string>
 
     <!-- camera screen -->
     <string name="cd_back">Back to settings</string>
@@ -179,7 +179,7 @@
     <string name="di_phone">Your phone</string>
     <string name="di_model">Model</string>
     <string name="di_android">Android version</string>
-    <string name="di_app">UsbCam version</string>
+    <string name="di_app">Timbra version</string>
     <string name="di_power">Battery and heat</string>
     <string name="di_battery">Battery</string>
     <string name="di_charging">Charging</string>

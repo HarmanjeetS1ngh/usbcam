@@ -1,4 +1,4 @@
-# Installs the "UsbCam Camera" virtual camera component (needs Windows 11).
+# Installs the "Timbra Camera" virtual camera component (needs Windows 11).
 # What it does, in plain words:
 #   1. copies one small file (usbcam_vcam_src.dll) to C:\Program Files\UsbCam\vcam (Windows' camera service must be able to read it)
 #   2. registers it with Windows (one registry entry)
@@ -44,7 +44,7 @@ try {
     Write-Host ""
     Write-Host "Installed: $dll" -ForegroundColor Green
     Write-Host "Next: start pc\tray.bat, right-click the tray icon > 'Virtual camera' > On."
-    Write-Host "Then pick 'UsbCam Camera' in Meet / Zoom / Teams / Discord / Windows Camera."
+    Write-Host "Then pick 'Timbra Camera' in Meet / Zoom / Teams / Discord / Windows Camera."
 } catch {
     Write-Host "Install failed: $($_.Exception.Message)" -ForegroundColor Red
     Write-Host "Close apps that use the camera (Teams, Zoom, Camera app) and run this again. Log: $log"

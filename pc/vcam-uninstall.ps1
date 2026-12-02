@@ -1,4 +1,4 @@
-# Removes the "UsbCam Camera" virtual camera completely.
+# Removes the "Timbra Camera" virtual camera completely.
 # What it does, in plain words: stops the virtual camera program, removes the registry entry, deletes
 # C:\Program Files\UsbCam\vcam and the tray's saved On/Mirror setting. The phone app, viewer and OBS plugin are not touched.
 # It asks for administrator rights (one "Yes" click). Log: %TEMP%\usbcam-vcam-install.log
@@ -25,10 +25,10 @@ $parent = Split-Path -Parent $dest
 if ((Test-Path $parent) -and -not (Get-ChildItem $parent -Force -ErrorAction SilentlyContinue)) { Remove-Item $parent -Force -ErrorAction SilentlyContinue }
 Remove-Item (Join-Path $env:APPDATA 'UsbCam\tray.json') -Force -ErrorAction SilentlyContinue
 Start-Service -Name FrameServer -ErrorAction SilentlyContinue
-$left = @(Get-PnpDevice -FriendlyName 'UsbCam Camera' -ErrorAction SilentlyContinue)
+$left = @(Get-PnpDevice -FriendlyName 'Timbra Camera' -ErrorAction SilentlyContinue)
 $regLeft = Test-Path 'HKLM:\SOFTWARE\Classes\CLSID\{6B1F5D3A-2C47-4E58-9A0B-3D7E41C8A5F2}'
 if ((Test-Path $dest) -or $regLeft) { Write-Host "Some parts could not be removed (a program still uses the file). Close camera apps, restart Windows, run again." -ForegroundColor Yellow }
 elseif ($left.Count -gt 0) { Write-Host "Removed. Windows may still list the camera until the next restart." -ForegroundColor Yellow }
-else { Write-Host "UsbCam Camera removed completely." -ForegroundColor Green }
+else { Write-Host "Timbra Camera removed completely." -ForegroundColor Green }
 Stop-Transcript | Out-Null
 if ($Elevated) { Read-Host "Press Enter to close" | Out-Null }

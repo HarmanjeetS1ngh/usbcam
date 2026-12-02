@@ -285,7 +285,7 @@ int main(int argc, char** argv) {
 #endif
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { printf("SDL init failed: %s\n", SDL_GetError()); return 1; }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
-    SDL_Window* win = SDL_CreateWindow("UsbCam", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720, SDL_WINDOW_RESIZABLE);
+    SDL_Window* win = SDL_CreateWindow("Timbra", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720, SDL_WINDOW_RESIZABLE);
     SDL_Renderer* ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!win || !ren) { printf("window/renderer failed: %s\n", SDL_GetError()); return 1; }
@@ -345,7 +345,7 @@ int main(int argc, char** argv) {
             int dec = g_decoded - dec0, ow = g_overwritten - ow0; int64_t du = g_dec_us - decus0;
             printf("[stats] shown %.1f fps | decoded %.1f fps | decode %.1f ms/frame | skipped %d | cam->screen %.0f ms (avg %.0f)\n",
                    shown / s, dec / s, dec ? du / 1000.0 / dec : 0.0, ow, lat_last, lat_n ? lat_sum / lat_n : 0.0);
-            char title[256]; { std::lock_guard<std::mutex> l(g_mu); snprintf(title, sizeof title, "UsbCam | %s | %s | %.0f ms", g_status.c_str(), g_hw.c_str(), lat_last); }
+            char title[256]; { std::lock_guard<std::mutex> l(g_mu); snprintf(title, sizeof title, "Timbra | %s | %s | %.0f ms", g_status.c_str(), g_hw.c_str(), lat_last); }
             SDL_SetWindowTitle(win, title);
             shown = 0; lat_sum = 0; lat_n = 0; dec0 = g_decoded; ow0 = g_overwritten; decus0 = g_dec_us; t_stat = now;
         }

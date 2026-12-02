@@ -1,4 +1,4 @@
-// usbcam_vcam_src.dll: Media Foundation custom media source for the "UsbCam Camera" virtual camera.
+// usbcam_vcam_src.dll: Media Foundation custom media source for the "Timbra Camera" virtual camera.
 // Loaded by Windows' Frame Server (LocalService). Reads the newest frame the feeder (usbcam_vcam.exe) wrote into shared
 // memory and hands it to Frame Server as NV12 / YUY2 / RGB32. Original code (no OBS / GPL code).
 #define WIN32_LEAN_AND_MEAN
@@ -596,7 +596,7 @@ extern "C" HRESULT STDAPICALLTYPE DllRegisterServer() {
     HKEY k = nullptr;
     LONG r = RegCreateKeyExW(HKEY_LOCAL_MACHINE, key, 0, nullptr, 0, KEY_WRITE | KEY_WOW64_64KEY, nullptr, &k, nullptr);
     if (r != ERROR_SUCCESS) return HRESULT_FROM_WIN32(r);
-    const wchar_t* nm = L"UsbCam Camera media source";
+    const wchar_t* nm = L"Timbra Camera media source";
     RegSetValueExW(k, nullptr, 0, REG_SZ, (const BYTE*)nm, (DWORD)((wcslen(nm) + 1) * sizeof(wchar_t)));
     RegCloseKey(k);
     wchar_t sub[256]; wsprintfW(sub, L"%s\\InprocServer32", key);

@@ -10,7 +10,7 @@ $global:UcCaps = $null
 $global:UcStatus = $null
 $global:UcLastErr = ''
 
-# ---- virtual camera ("UsbCam Camera" for Meet / Zoom / Teams ...): the feeder program vcam\usbcam_vcam.exe, controlled on 127.0.0.1:5003 ----
+# ---- virtual camera ("Timbra Camera" for Meet / Zoom / Teams ...): the feeder program vcam\usbcam_vcam.exe, controlled on 127.0.0.1:5003 ----
 $global:UcVcExe = Join-Path (Split-Path -Parent $global:UcDir) 'vcam\usbcam_vcam.exe'
 $global:UcVcPort = 5003
 $global:UcCfgPath = Join-Path $env:APPDATA 'UsbCam\tray.json'
@@ -80,7 +80,7 @@ function global:UcVcLine {
     if ($global:UcVc -eq $null) { return '' }
     if ($global:UcVc.live) { return "Camera is live ($($global:UcVc.w)x$($global:UcVc.h))" }
     if ($global:UcVc.apps) { return 'An app is using it - waiting for the phone' }
-    return "Ready - pick 'UsbCam Camera' in your app"
+    return "Ready - pick 'Timbra Camera' in your app"
 }
 
 function global:UcCtl([string]$json) {
@@ -132,7 +132,7 @@ $global:UcIcons = @{
 
 $global:UcTray = New-Object Windows.Forms.NotifyIcon
 $global:UcTray.Icon = $global:UcIcons['off']
-$global:UcTray.Text = 'UsbCam: starting'
+$global:UcTray.Text = 'Timbra: starting'
 $global:UcTray.Visible = $true
 $global:UcMenu = New-Object Windows.Forms.ContextMenuStrip
 $global:UcTray.ContextMenuStrip = $global:UcMenu
@@ -160,7 +160,7 @@ function global:UcAddModes($parent, $cam, $modes, $sel) {
 function global:UcBuildMenu {
     $global:UcMenu.Items.Clear()
     $st = $global:UcStatus
-    $head = New-Object Windows.Forms.ToolStripMenuItem 'UsbCam'
+    $head = New-Object Windows.Forms.ToolStripMenuItem 'Timbra'
     $head.Enabled = $false
     if ($st -eq $null) { $head.Text = 'Phone not reachable (plug in, unlock, enable USB debugging)' }
     else {
@@ -272,15 +272,15 @@ function global:UcRefresh {
     if ($st -eq $null) {
         $global:UcCaps = $null
         $global:UcTray.Icon = $global:UcIcons['off']
-        $global:UcTray.Text = 'UsbCam: phone not reachable'
+        $global:UcTray.Text = 'Timbra: phone not reachable'
     } else {
         $icon = 'idle'
         if ($st.state -eq 'streaming') { $icon = 'live' }
         if ($st.guardStage -eq 1) { $icon = 'warn' }
         if ($st.guardStage -eq 2) { $icon = 'stop' }
         $global:UcTray.Icon = $global:UcIcons[$icon]
-        $tip = "UsbCam: $($st.state) | $($st.batt)% $([math]::Round($st.tempC,0))C"
-        if ($st.actual) { $tip = "UsbCam $($st.actual.w)x$($st.actual.h)@$($st.actual.fps) | $($st.batt)% $([math]::Round($st.tempC,0))C" }
+        $tip = "Timbra: $($st.state) | $($st.batt)% $([math]::Round($st.tempC,0))C"
+        if ($st.actual) { $tip = "Timbra $($st.actual.w)x$($st.actual.h)@$($st.actual.fps) | $($st.batt)% $([math]::Round($st.tempC,0))C" }
         if ($tip.Length -gt 62) { $tip = $tip.Substring(0, 62) }
         $global:UcTray.Text = $tip
     }

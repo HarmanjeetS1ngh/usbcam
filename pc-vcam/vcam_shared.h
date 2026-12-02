@@ -7,7 +7,7 @@
 // {6B1F5D3A-2C47-4E58-9A0B-3D7E41C8A5F2}  CLSID of the media source (COM class in usbcam_vcam_src.dll)
 static const GUID CLSID_UsbCamSource = { 0x6b1f5d3a, 0x2c47, 0x4e58, { 0x9a, 0x0b, 0x3d, 0x7e, 0x41, 0xc8, 0xa5, 0xf2 } };
 #define UCV_CLSID_STR   L"{6B1F5D3A-2C47-4E58-9A0B-3D7E41C8A5F2}"
-#define UCV_CAMERA_NAME L"UsbCam Camera"
+#define UCV_CAMERA_NAME L"Timbra Camera"
 
 // The DLL creates these (it runs as a service and may create Global objects); the feeder only opens them.
 // Fallback names in the user's own session are tried too (in case Frame Server runs the source as the user).

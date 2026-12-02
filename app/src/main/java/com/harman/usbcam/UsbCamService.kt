@@ -131,13 +131,13 @@ class UsbCamService : Service() {
 
     private fun goForeground() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "UsbCam streaming", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Timbra streaming", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val quit = PendingIntent.getService(this, 1, Intent(this, UsbCamService::class.java).setAction(ACTION_QUIT), PendingIntent.FLAG_IMMUTABLE)
         @Suppress("DEPRECATION")
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentTitle("UsbCam $VERSION")
+            .setContentTitle("Timbra $VERSION")
             .setContentText("USB webcam service running")
             .setContentIntent(open)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", quit)

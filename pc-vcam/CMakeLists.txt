@@ -30,12 +30,12 @@ if(IMGUI_DIR AND SDL2_DIR)
     set(UCV_VERSION "dev")
   endif()
   configure_file(usbcam_ver.h.in ${CMAKE_CURRENT_BINARY_DIR}/usbcam_ver.h @ONLY)
-  add_executable(UsbCam WIN32 usbcam_vcam.cpp usbcam_gui.inc usbcam_update.inc usbcam_icon.h usbcam.rc
+  add_executable(Timbra WIN32 usbcam_vcam.cpp usbcam_gui.inc usbcam_update.inc usbcam_icon.h usbcam.rc
     ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp ${IMGUI_DIR}/backends/imgui_impl_sdlrenderer2.cpp)
-  target_compile_definitions(UsbCam PRIVATE UCV_GUI _CRT_SECURE_NO_WARNINGS NOMINMAX)
-  target_include_directories(UsbCam PRIVATE ${FFMPEG_DIR}/include ${SDL2_DIR}/include ${IMGUI_DIR} ${IMGUI_DIR}/backends ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
-  target_link_directories(UsbCam PRIVATE ${FFMPEG_DIR}/lib ${SDL2_DIR}/lib/x64)
-  target_link_libraries(UsbCam PRIVATE avcodec avutil SDL2 ws2_32 mfplat mf mfuuid mfsensorgroup strmiids uuid ole32 pdh gdi32 user32 advapi32 shell32 winhttp bcrypt)
-  target_link_options(UsbCam PRIVATE /ENTRY:mainCRTStartup)
+  target_compile_definitions(Timbra PRIVATE UCV_GUI _CRT_SECURE_NO_WARNINGS NOMINMAX)
+  target_include_directories(Timbra PRIVATE ${FFMPEG_DIR}/include ${SDL2_DIR}/include ${IMGUI_DIR} ${IMGUI_DIR}/backends ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
+  target_link_directories(Timbra PRIVATE ${FFMPEG_DIR}/lib ${SDL2_DIR}/lib/x64)
+  target_link_libraries(Timbra PRIVATE avcodec avutil SDL2 ws2_32 mfplat mf mfuuid mfsensorgroup strmiids uuid ole32 pdh gdi32 user32 advapi32 shell32 winhttp bcrypt)
+  target_link_options(Timbra PRIVATE /ENTRY:mainCRTStartup)
 endif()

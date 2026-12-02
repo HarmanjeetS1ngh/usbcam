@@ -388,7 +388,7 @@ static void src_stop(Src* s) {
 static void src_apply(Src* s) { if (s->visible || s->cfg.keep) src_start(s); else src_stop(s); }
 
 // ---------- OBS glue ----------
-static const char* get_name(void*) { return "UsbCam (USB phone camera)"; }
+static const char* get_name(void*) { return "Timbra (USB phone camera)"; }
 
 static void read_cfg(Src* s, obs_data_t* d) {
     Cfg& c = s->cfg;
@@ -521,7 +521,7 @@ static obs_properties_t* src_props(void* p) {
     obs_properties_add_text(pr, "info", info.c_str(), OBS_TEXT_INFO);
 
     obs_property_t* mode = obs_properties_add_list(pr, "mode", "Settings", OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-    obs_property_list_add_int(mode, "Follow the phone (choose camera and quality in the UsbCam app)", 0);
+    obs_property_list_add_int(mode, "Follow the phone (choose camera and quality in the Timbra app)", 0);
     obs_property_list_add_int(mode, "Custom (choose here)", 1);
     obs_property_set_modified_callback(mode, on_mode);
 

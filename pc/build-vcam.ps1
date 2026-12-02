@@ -21,7 +21,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Virtual camera build failed - send the log above to Claude"
 }
 # close everything that can lock the old files (the app, the feeder, the tray)
-foreach ($n in 'UsbCam','usbcam_vcam','usbcam_view') { Get-Process $n -ErrorAction SilentlyContinue | Stop-Process -Force }
+foreach ($n in 'UsbCam','Timbra','usbcam_vcam','usbcam_view') { Get-Process $n -ErrorAction SilentlyContinue | Stop-Process -Force }
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*tray.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep 1
 # download into a fresh temp folder (gh refuses to overwrite existing files), then copy over the old folder
@@ -41,12 +41,12 @@ if ($locked.Count) { Write-Host ("Could not replace (in use): " + ($locked -join
 Write-Host "Downloaded to $root\vcam" -ForegroundColor Green
 # desktop shortcut to the UsbCam app
 try {
-    $exe = Join-Path $root 'vcam\UsbCam.exe'
+    $exe = Join-Path $root 'vcam\Timbra.exe'
     if (Test-Path $exe) {
         $sh = New-Object -ComObject WScript.Shell
-        $lnk = $sh.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'UsbCam.lnk'))
+        $lnk = $sh.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Timbra.lnk'))
         $lnk.TargetPath = $exe; $lnk.WorkingDirectory = Split-Path $exe; $lnk.Save()
-        Write-Host "Desktop shortcut created: UsbCam" -ForegroundColor Green
+        Write-Host "Desktop shortcut created: Timbra" -ForegroundColor Green
     }
 } catch { }
 if (-not $NoInstall) { & "$PSScriptRoot\vcam-install.ps1" -Source "$root\vcam" }

@@ -33,7 +33,7 @@ jobs:
           New-Item -ItemType Directory out | Out-Null
           Copy-Item build-vcam/Release/usbcam_vcam.exe out/
           Copy-Item build-vcam/Release/usbcam_vcam_src.dll out/
-          Copy-Item build-vcam/Release/UsbCam.exe out/
+          Copy-Item build-vcam/Release/Timbra.exe out/
           Copy-Item "$sdl/lib/x64/SDL2.dll" out/
           Copy-Item "$ff/bin/avcodec-*.dll","$ff/bin/avutil-*.dll","$ff/bin/swresample-*.dll" out/
           Copy-Item pc/vcam-install.ps1, pc/vcam-uninstall.ps1 out/

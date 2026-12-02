@@ -612,7 +612,7 @@ static void up_dialog(float ww, float wh) {
         ImGui::EndChild();
         ImGui::PopStyleColor();
         Gap(GUT);
-        TextC(f_small, g_pal.onVar, "UsbCam closes and reopens by itself. The virtual camera is off for a few seconds.", true);
+        TextC(f_small, g_pal.onVar, "Timbra closes and reopens by itself. The virtual camera is off for a few seconds.", true);
         Gap(20);
         buttons("Later", "Update", &ba, &bb);
         if (ba || esc) { g_up.dismissed = info.build; ImGui::CloseCurrentPopup(); }
@@ -632,7 +632,7 @@ static void up_dialog(float ww, float wh) {
         buttons(nullptr, "Cancel", &ba, &bb);
         if (bb || esc) g_up.cancel = true;
     } else if (st == UP_APPLYING) {
-        TextC(f_body, g_pal.onSurf, "UsbCam is restarting to finish the update.", true);
+        TextC(f_body, g_pal.onSurf, "Timbra is restarting to finish the update.", true);
         Gap(GUT);
         UpBar(-1.0f);
     } else if (st == UP_FAILED) {
@@ -736,7 +736,7 @@ static void gui_loop() {
     g_sc = sc;
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { ulog("[error] SDL init failed: %s", SDL_GetError()); return; }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
-    SDL_Window* win = SDL_CreateWindow("UsbCam", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, (int)(1120 * dsc * std::min(tmul[cur_tsz], 1.25f)), (int)(720 * dsc * std::min(tmul[cur_tsz], 1.25f)), SDL_WINDOW_RESIZABLE);
+    SDL_Window* win = SDL_CreateWindow("Timbra", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, (int)(1120 * dsc * std::min(tmul[cur_tsz], 1.25f)), (int)(720 * dsc * std::min(tmul[cur_tsz], 1.25f)), SDL_WINDOW_RESIZABLE);
     SDL_Renderer* ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : nullptr;
     if (win && !ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!win || !ren) { ulog("[error] window failed: %s", SDL_GetError()); return; }
@@ -945,7 +945,7 @@ static void gui_loop() {
                     if (uav) { std::lock_guard<std::mutex> l(g_up.mu); char b[64]; snprintf(b, sizeof b, "Update available (build %lld)", g_up.info.build); tip = b; }
                     else if (ust == UP_CHECKING) tip = "Checking for updates...";
                     else if (ubusy) tip = "Updating...";
-                    else tip = "Check for updates" SEP "UsbCam " + up_version_text();
+                    else tip = "Check for updates" SEP "Timbra " + up_version_text();
                     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                     ImGui::PushFont(f_small); ImGui::SetTooltip("%s", tip.c_str()); ImGui::PopFont();
                 }
@@ -1009,7 +1009,7 @@ static void gui_loop() {
             Gap(GUT);
             bool pvv = gs.s.preview;
             if (ToggleRow(pvv ? IC_EYE : IC_EYEOFF, "Live preview", pvv ? "Show the picture here" : "Off, saves PC resources", "##pv", &pvv)) { gs.s.preview = pvv; settings_save(gs.s); }
-            if (hint) { Gap(GUT); TextC(f_small, g_pal.onVar, "Choose \"UsbCam Camera\" in your app.", true); }
+            if (hint) { Gap(GUT); TextC(f_small, g_pal.onVar, "Choose \"Timbra Camera\" in your app.", true); }
         }
         CardEnd();
         Gap(GUT);

@@ -226,7 +226,7 @@ static const char* kUpScript =
     "  $stage = Join-Path $env:TEMP 'UsbCam-update\\stage'\r\n"
     "  if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }\r\n"
     "  Expand-Archive -LiteralPath $Zip -DestinationPath $stage -Force\r\n"
-    "  if (-not (Test-Path (Join-Path $stage 'UsbCam.exe'))) { throw 'UsbCam.exe is missing in the update package' }\r\n"
+    "  if (-not (Test-Path (Join-Path $stage 'Timbra.exe'))) { throw 'Timbra.exe is missing in the update package' }\r\n"
     "  try { Wait-Process -Id $ProcId -Timeout 30 -ErrorAction SilentlyContinue } catch { }\r\n"
     "  Get-Process usbcam_vcam -ErrorAction SilentlyContinue | Stop-Process -Force\r\n"
     "  Start-Sleep -Milliseconds 500\r\n"

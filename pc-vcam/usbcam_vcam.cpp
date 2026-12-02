@@ -1,4 +1,4 @@
-// usbcam_vcam: feeder for the "UsbCam Camera" Windows virtual camera.
+// usbcam_vcam: feeder for the "Timbra Camera" Windows virtual camera.
 // Creates the virtual camera (Media Foundation, Windows 11), and while an app is using it: adb forward + control channel ->
 // framed H.264 -> D3D11VA decode -> crop/scale (+mirror) -> newest frame into shared memory read by usbcam_vcam_src.dll.
 // Phone unplugged / camera off / no stream: writes a "Waiting for phone" picture instead, so apps never see a dead camera.
@@ -430,11 +430,11 @@ static void session() {
             if (ctl_cmd(ctl, "{\"cmd\":\"hello\"}", r) && r.find("\"ok\":true") != std::string::npos) break;
             closesocket(ctl); ctl = INVALID_SOCKET;
         }
-        if (i == 0) set_status("starting UsbCam on the phone", "Opening the UsbCam app on the phone (keep it unlocked)");
+        if (i == 0) set_status("starting Timbra on the phone", "Opening the Timbra app on the phone (keep it unlocked)");
         if (i == 0 || i == 4) run_out("adb shell am start -n com.harman.usbcam/.MainActivity 2>&1", 10000);
         sleep_ms(1200);
     }
-    if (ctl == INVALID_SOCKET) { set_status("cannot reach the UsbCam app", "Open the UsbCam app on the phone"); return; }
+    if (ctl == INVALID_SOCKET) { set_status("cannot reach the Timbra app", "Open the Timbra app on the phone"); return; }
     if (g_gui_active) { std::string cr; if (ctl_cmd(ctl, "{\"cmd\":\"caps\"}", cr)) { std::lock_guard<std::mutex> l(g_infomu); g_caps = cr; } }
 
     int64_t best = INT64_MAX, off = 0, off2 = 0; bool has2 = false;
@@ -458,7 +458,7 @@ static void session() {
     st += "}";
     if (!ctl_cmd(ctl, st, r) || r.find("\"ok\":true") == std::string::npos) {
         ulog("[phone] start refused: %s", r.c_str());
-        if (r.find("switched off") != std::string::npos) set_status("phone camera is switched off", "The camera is switched off in the UsbCam app");
+        if (r.find("switched off") != std::string::npos) set_status("phone camera is switched off", "The camera is switched off in the Timbra app");
         else set_status("phone refused start", "The phone did not start the camera");
         closesocket(ctl); sleep_ms(1500); return;
     }
@@ -691,7 +691,7 @@ static bool com_registered() {
 }
 
 static IMFVirtualCamera* g_vc = nullptr;
-// creates or removes the "UsbCam Camera" virtual camera (main thread only)
+// creates or removes the "Timbra Camera" virtual camera (main thread only)
 static bool vcam_enable(bool on, std::string& err) {
     if (on) {
         if (g_vc) return true;
@@ -707,7 +707,7 @@ static bool vcam_enable(bool on, std::string& err) {
             return false;
         }
         g_vc = vc; g_vcam_on = true;
-        ulog("[vcam] \"UsbCam Camera\" is available to apps");
+        ulog("[vcam] \"Timbra Camera\" is available to apps");
         return true;
     }
     if (g_vc) {
@@ -730,7 +730,7 @@ static void kill_other_instances() {
     DWORD me = GetCurrentProcessId();
     for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
         if (pe.th32ProcessID == me) continue;
-        if (_wcsicmp(pe.szExeFile, L"UsbCam.exe") != 0 && _wcsicmp(pe.szExeFile, L"usbcam_vcam.exe") != 0) continue;
+        if (_wcsicmp(pe.szExeFile, L"Timbra.exe") != 0 && _wcsicmp(pe.szExeFile, L"UsbCam.exe") != 0 && _wcsicmp(pe.szExeFile, L"usbcam_vcam.exe") != 0) continue;
         HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pe.th32ProcessID);
         if (h) { ulog("[start] ending old copy (pid %lu) that was still shutting down", pe.th32ProcessID); TerminateProcess(h, 0); CloseHandle(h); }
     }
@@ -771,7 +771,7 @@ int main(int argc, char** argv) {
             one = CreateMutexW(nullptr, FALSE, L"Local\\UsbCamVcamFeeder");
             if (one && GetLastError() != ERROR_ALREADY_EXISTS) got = true;
         }
-        if (!got) { MessageBoxW(nullptr, L"UsbCam is already running.", L"UsbCam", MB_OK | MB_ICONINFORMATION); return 0; }
+        if (!got) { MessageBoxW(nullptr, L"Timbra is already running.", L"Timbra", MB_OK | MB_ICONINFORMATION); return 0; }
 #else
         ulog("already running"); return 0;
 #endif
