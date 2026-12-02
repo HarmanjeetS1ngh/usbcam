@@ -282,6 +282,7 @@ static void Ico(ImDrawList* dl, int i, ImVec2 c, int size, ImU32 col);   // defi
 // 2 = title -> subtitle, 4 = field label -> field. All vertical gaps are explicit (item spacing is 0 inside cards).
 #define GUT 12.0f
 #define CPAD 16.0f
+#define IGAP 16.0f   // gap between items inside a card (cards themselves are GUT apart)
 static void Gap(float dp) { ImGui::Dummy(ImVec2(0, S(dp))); }
 
 // card: 16dp radius, 16dp padding, 1dp outline, grows with its content
@@ -409,7 +410,73 @@ static void MetricRow(int icon, const char* label, const char* value, float frac
     ImGui::Dummy(ImVec2(avail, hh));
 }
 // small label above a field
-static void FieldLabel(const char* t) { TextC(f_label, g_pal.onVar, t); Gap(4); }
+static void FieldLabel(const char* t) { TextC(f_label, g_pal.onVar, t); Gap(6); }
+
+// ---- modern dropdown: rounded field with a chevron, floating rounded menu with roomy items, check on the chosen one ----
+static bool ModernCombo(const char* id, const char* preview, int nItems) {
+    const float sc = g_sc, h = 44.0f * sc, r = 12.0f * sc;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    bool open = ImGui::IsPopupOpen(id);
+    ImGuiStorage* stg = ImGui::GetStateStorage(); ImGuiID sk = ImGui::GetID(id) ^ 0x5bd1e995u;
+    bool wasOpen = stg->GetBool(sk, false); stg->SetBool(sk, open);   // a click on the field while the menu is open closes it
+    ImGui::InvisibleButton(id, ImVec2(w, h));
+    bool hov = ImGui::IsItemHovered();
+    if (ImGui::IsItemClicked() && !wasOpen) { ImGui::OpenPopup(id); open = true; }
+    if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    ImVec2 a = p, b(p.x + w, p.y + h);
+    dl->AddRectFilled(a, b, Cu(Mix(g_pal.card, g_pal.onSurf, (hov || open) ? 0.08f : 0.04f)), r);
+    dl->AddRect(a, b, Cu(open ? g_pal.pri : (hov ? g_pal.outl : g_pal.outV)), r, 0, open ? 2.0f * sc : 1.0f * sc);
+    FocusRing(dl, a, b, r);
+    ImVec2 ts = TSize(f_body, preview);
+    dl->PushClipRect(ImVec2(a.x, a.y), ImVec2(b.x - 40.0f * sc, b.y), true);
+    DText(dl, f_body, ImVec2(a.x + 14.0f * sc, a.y + (h - ts.y) * 0.5f), Cu(g_pal.onSurf), preview);
+    dl->PopClipRect();
+    float cx = b.x - 22.0f * sc, cy = a.y + h * 0.5f, q = 4.5f * sc, d = open ? -1.0f : 1.0f;
+    ImVec2 ch[3] = { ImVec2(cx - q, cy - q * 0.5f * d), ImVec2(cx, cy + q * 0.5f * d), ImVec2(cx + q, cy - q * 0.5f * d) };
+    dl->AddPolyline(ch, 3, Cu(open ? g_pal.pri : g_pal.onVar), 0, 2.0f * sc);
+    if (!open) return false;
+    float est = (float)nItems * 40.0f * sc + 12.0f * sc, mx = 320.0f * sc; if (est > mx) est = mx;
+    float below = ImGui::GetIO().DisplaySize.y - (b.y + 6.0f * sc) - 8.0f * sc;
+    if (below >= est) ImGui::SetNextWindowPos(ImVec2(a.x, b.y + 6.0f * sc), ImGuiCond_Always);
+    else ImGui::SetNextWindowPos(ImVec2(a.x, a.y - 6.0f * sc), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0), ImVec2(w, mx));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 14.0f * sc);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f * sc, 6.0f * sc));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 2.0f * sc));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, g_pal.outV);
+    if (ImGui::BeginPopup(id)) return true;
+    ImGui::PopStyleColor(); ImGui::PopStyleVar(4);
+    return false;
+}
+static void ComboEnd() { ImGui::EndPopup(); ImGui::PopStyleColor(); ImGui::PopStyleVar(4); }
+static bool ComboItem(int idx, const char* label, bool sel) {
+    const float sc = g_sc, h = 38.0f * sc, r = 9.0f * sc;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x;
+    ImGui::PushID(idx);
+    bool pr = ImGui::InvisibleButton("##it", ImVec2(w, h));
+    bool hov = ImGui::IsItemHovered();
+    ImGui::PopID();
+    if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 a = p, b(p.x + w, p.y + h);
+    if (sel) dl->AddRectFilled(a, b, Cu(Mix(g_pal.pop, g_pal.pri, 0.16f)), r);
+    else if (hov) dl->AddRectFilled(a, b, Cu(Mix(g_pal.pop, g_pal.onSurf, 0.09f)), r);
+    ImVec2 ts = TSize(f_body, label);
+    DText(dl, f_body, ImVec2(a.x + 12.0f * sc, a.y + (h - ts.y) * 0.5f), Cu(g_pal.onSurf), label);
+    if (sel) {
+        float cx = b.x - 22.0f * sc, cy = a.y + h * 0.5f;
+        ImVec2 ck[3] = { ImVec2(cx - 5.0f * sc, cy), ImVec2(cx - 1.5f * sc, cy + 3.5f * sc), ImVec2(cx + 5.5f * sc, cy - 4.0f * sc) };
+        dl->AddPolyline(ck, 3, Cu(g_pal.pri), 0, 2.2f * sc);
+        ImGui::SetItemDefaultFocus();
+    }
+    if (pr) ImGui::CloseCurrentPopup();
+    return pr;
+}
+
 
 // real slider: thin track, filled part, round thumb. Value text above. released = true on the frame the drag ends after a change.
 static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* unit, bool* released) {
@@ -1047,10 +1114,10 @@ static void gui_loop() {
                 if (g_sh.hdr) g_sh.hdr->mirror = g_mirror.load();
                 gs.s.mirror = mir; settings_save(gs.s);
             }
-            Gap(GUT);
+            Gap(IGAP);
             bool pvv = gs.s.preview;
             if (ToggleRow(pvv ? IC_EYE : IC_EYEOFF, "Live preview", pvv ? "Show the picture here" : "Off, saves PC resources", "##pv", &pvv)) { gs.s.preview = pvv; settings_save(gs.s); }
-            if (hint) { Gap(GUT); TextC(f_small, g_pal.onVar, "Choose \"Timbra Camera\" in your app.", true); }
+            if (hint) { Gap(IGAP); TextC(f_small, g_pal.onVar, "Choose \"Timbra Camera\" in your app.", true); }
         }
         CardEnd();
         Gap(GUT);
@@ -1069,17 +1136,17 @@ static void gui_loop() {
                 bool low = !chg && bt <= 20, crit = !chg && bt <= 10;
                 snprintf(vb, sizeof vb, "%d%%%s", bt, chg ? SEP "charging" : (crit ? SEP "very low" : (low ? SEP "low" : "")));
                 MetricRow(chg ? IC_CHARGE : IC_BATT, "Battery", vb, bt / 100.0f, crit ? g_pal.err : (low ? g_pal.warn : g_pal.pri));
-                Gap(GUT);
+                Gap(IGAP);
                 double tc = pj.num("tempC");
                 bool hot = tc >= 46.0, warm = tc >= 42.0;
                 snprintf(vb, sizeof vb, "%.1f " DEG "C%s", tc, hot ? SEP "too hot" : (warm ? SEP "warm" : ""));
                 MetricRow(IC_THERM, "Temperature", vb, (float)((tc - 20.0) / 30.0), hot ? g_pal.err : (warm ? g_pal.warn : g_pal.pri));
             } else {
                 MetricRow(IC_BATT, "Battery", "No data", -1.0f, g_pal.pri);
-                Gap(GUT);
+                Gap(IGAP);
                 MetricRow(IC_THERM, "Temperature", "No data", -1.0f, g_pal.pri);
             }
-            Gap(GUT);
+            Gap(IGAP);
             // connection: how much of the requested frame rate really arrives, plus the delay
             if (live && fps > 0.0) {
                 double want = 30.0; JV av;
@@ -1090,12 +1157,12 @@ static void gui_loop() {
                 MetricRow(IC_SIGNAL, "Connection", vb, (float)r, r >= 0.9 ? g_pal.pri : (r >= 0.6 ? g_pal.warn : g_pal.err));
             } else MetricRow(IC_SIGNAL, "Connection", "No video", -1.0f, g_pal.pri);
             if (conn && !pj.str("drain").empty()) {
-                Gap(GUT);
+                Gap(IGAP);
                 TextC(f_small, g_pal.warn, pj.str("drain").c_str(), true);
             }
             if (conn && pj.num("guardStage") > 0) {
                 std::string gm = pj.str("guard");
-                Gap(GUT);
+                Gap(IGAP);
                 TextC(f_small, g_pal.warn, gm.empty() ? "The phone is protecting itself (heat or battery)." : gm.c_str(), true);
             }
         }
@@ -1116,43 +1183,40 @@ static void gui_loop() {
                 gui_apply(gs.s, true);
             }
             if (!gs.s.phone_default) {
-                Gap(GUT);
+                Gap(IGAP);
                 if (gs.cams.empty()) {
                     TextC(f_small, g_pal.onVar, "The camera list appears once the phone is connected.", true);
-                    Gap(GUT);
+                    Gap(IGAP);
                 } else {
                     bool changed = false;
                     FieldLabel("Camera");
-                    ImGui::SetNextItemWidth(-1);
-                    if (ImGui::BeginCombo("##cam", gs.cams[gs.ci].name.c_str())) {
+                    if (ModernCombo("##cam", gs.cams[gs.ci].name.c_str(), (int)gs.cams.size())) {
                         for (int i = 0; i < (int)gs.cams.size(); i++) {
-                            if (ImGui::Selectable(gs.cams[i].name.c_str(), i == gs.ci)) { gs.ci = i; pick_mode(gs, 1920, 1080, 30); changed = true; }
+                            if (ComboItem(i, gs.cams[i].name.c_str(), i == gs.ci)) { gs.ci = i; pick_mode(gs, 1920, 1080, 30); changed = true; }
                         }
-                        ImGui::EndCombo();
+                        ComboEnd();
                     }
-                    Gap(GUT);
+                    Gap(IGAP);
                     GCam& c = gs.cams[gs.ci];
                     FieldLabel("Resolution");
-                    ImGui::SetNextItemWidth(-1);
-                    if (ImGui::BeginCombo("##res", c.modes[gs.mi].label.c_str())) {
+                    if (ModernCombo("##res", c.modes[gs.mi].label.c_str(), (int)c.modes.size())) {
                         for (int i = 0; i < (int)c.modes.size(); i++) {
-                            if (ImGui::Selectable(c.modes[i].label.c_str(), i == gs.mi)) { int wf = c.modes[gs.mi].fps[gs.fi]; gs.mi = i; gs.fi = 0; GMode& m = c.modes[i]; for (size_t k = 0; k < m.fps.size(); k++) if (m.fps[k] == wf) gs.fi = (int)k; changed = true; }
+                            if (ComboItem(i, c.modes[i].label.c_str(), i == gs.mi)) { int wf = c.modes[gs.mi].fps[gs.fi]; gs.mi = i; gs.fi = 0; GMode& m = c.modes[i]; for (size_t k = 0; k < m.fps.size(); k++) if (m.fps[k] == wf) gs.fi = (int)k; changed = true; }
                         }
-                        ImGui::EndCombo();
+                        ComboEnd();
                     }
-                    Gap(GUT);
+                    Gap(IGAP);
                     GMode& m = c.modes[gs.mi];
                     char fb[32]; snprintf(fb, sizeof fb, "%d fps", m.fps[gs.fi]);
                     FieldLabel("Frame rate");
-                    ImGui::SetNextItemWidth(-1);
-                    if (ImGui::BeginCombo("##fps", fb)) {
+                    if (ModernCombo("##fps", fb, (int)m.fps.size())) {
                         for (int i = 0; i < (int)m.fps.size(); i++) {
                             char b2[32]; snprintf(b2, sizeof b2, "%d fps", m.fps[i]);
-                            if (ImGui::Selectable(b2, i == gs.fi)) { gs.fi = i; changed = true; }
+                            if (ComboItem(i, b2, i == gs.fi)) { gs.fi = i; changed = true; }
                         }
-                        ImGui::EndCombo();
+                        ComboEnd();
                     }
-                    Gap(GUT);
+                    Gap(IGAP);
                     if (changed) { commit_selection(gs); gui_apply(gs.s, true); }
                 }
                 FieldLabel("Bitrate");
@@ -1161,7 +1225,7 @@ static void gui_loop() {
                 int qn = Segmented("##q", qLab, 2, qsel);
                 if (qn != qsel) { gs.s.br = qn == 0 ? 0 : 12000000; gui_apply(gs.s, true); }
                 if (gs.s.br != 0) {
-                    Gap(8);
+                    Gap(12);
                     int mb = gs.s.br / 1000000; if (mb < 2) mb = 2;
                     bool done = false;
                     if (BitrateSlider("##br", &mb, 2, 60, "Mbit/s", &done)) gs.s.br = mb * 1000000;
