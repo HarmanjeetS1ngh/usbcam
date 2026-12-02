@@ -20,9 +20,24 @@ if ($LASTEXITCODE -ne 0) {
     gh run view $id --log-failed
     throw "Virtual camera build failed - send the log above to Claude"
 }
-Get-Process usbcam_vcam -ErrorAction SilentlyContinue | Stop-Process -Force
-Remove-Item "$root\vcam" -Recurse -Force -ErrorAction SilentlyContinue
-gh run download $id -n usbcam-vcam -D "$root\vcam"
+# close everything that can lock the old files (the app, the feeder, the tray)
+foreach ($n in 'UsbCam','usbcam_vcam','usbcam_view') { Get-Process $n -ErrorAction SilentlyContinue | Stop-Process -Force }
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*tray.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep 1
+# download into a fresh temp folder (gh refuses to overwrite existing files), then copy over the old folder
+$tmp = "$root\vcam_new"
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+gh run download $id -n usbcam-vcam -D $tmp
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$tmp\usbcam_vcam_src.dll")) { throw "Download failed (see above)" }
+New-Item -ItemType Directory -Force "$root\vcam" | Out-Null
+$locked = @()
+Get-ChildItem $tmp -File -Recurse | ForEach-Object {
+    $dest = Join-Path "$root\vcam" $_.FullName.Substring($tmp.Length + 1)
+    New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+    try { Copy-Item $_.FullName $dest -Force -ErrorAction Stop } catch { $locked += $_.Name }
+}
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+if ($locked.Count) { Write-Host ("Could not replace (in use): " + ($locked -join ', ') + " - close the Windows Camera app / Teams / Chrome / OBS, or restart the PC, then run this script again.") -ForegroundColor Red; throw "files locked" }
 Write-Host "Downloaded to $root\vcam" -ForegroundColor Green
 # desktop shortcut to the UsbCam app
 try {

@@ -308,7 +308,7 @@ static void placeholder_thread() {
 }
 
 // ---------- process / network helpers (same as the viewer) ----------
-static std::string run_out(const std::string& cmd) {
+static std::string run_out(const std::string& cmd, DWORD timeout_ms = 8000) {
     // runs `cmd.exe /c <cmd>` without a console window (this also runs inside the windowed app) and returns its output
     std::string out;
     SECURITY_ATTRIBUTES sa = { sizeof sa, nullptr, TRUE };
@@ -327,9 +327,15 @@ static std::string run_out(const std::string& cmd) {
     CloseHandle(wr);
     if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
     if (ok) {
-        char b[512]; DWORD n = 0;
-        while (ReadFile(rd, b, sizeof b, &n, nullptr) && n) out.append(b, n);
-        if (WaitForSingleObject(pi.hProcess, 8000) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, 1);
+        // Poll instead of a blocking ReadFile: the first adb call after boot starts the adb server, which inherits this pipe
+        // and keeps it open for good, so a blocking read never returned and the timeout below was never reached.
+        auto drain = [&]() { DWORD avail = 0; char b[512]; while (PeekNamedPipe(rd, nullptr, 0, nullptr, &avail, nullptr) && avail) { DWORD n = 0; if (!ReadFile(rd, b, sizeof b, &n, nullptr) || !n) break; out.append(b, n); } };
+        DWORD t0 = GetTickCount();
+        for (;;) {
+            drain();
+            if (WaitForSingleObject(pi.hProcess, 20) == WAIT_OBJECT_0) { drain(); break; }
+            if (GetTickCount() - t0 > timeout_ms) { TerminateProcess(pi.hProcess, 1); break; }
+        }
         CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
     }
     CloseHandle(rd);
@@ -359,9 +365,17 @@ static bool ctl_cmd(SOCKET s, const std::string& json, std::string& reply) {
     while (true) { int k = recv(s, &c, 1, 0); if (k <= 0) return false; if (c == '\n') return true; reply += c; }
 }
 static bool adb_ready() {
-    if (run_out("adb get-state 2>&1") != "device") return false;
-    run_out("adb forward tcp:5000 tcp:5000 2>&1");
-    run_out("adb forward tcp:5002 tcp:5002 2>&1");
+    std::string o = run_out("adb get-state 2>&1", 20000);   // the first call after boot starts the adb server (can take a few seconds)
+    size_t nl = o.find_last_of('\n');
+    std::string st = nl == std::string::npos ? o : o.substr(nl + 1);
+    while (!st.empty() && (st.back() == '\r' || st.back() == ' ')) st.pop_back();
+    static std::string prev;
+    if (st != prev) { ulog("[adb] state: %s", st.empty() ? "(no output)" : st.c_str()); prev = st; }
+    if (st != "device") return false;
+    for (int port : { 5000, 5002 }) {
+        std::string f = run_out("adb forward tcp:" + std::to_string(port) + " tcp:" + std::to_string(port) + " 2>&1", 10000);
+        if (f.find("error") != std::string::npos) { ulog("[adb] forward %d failed: %s", port, f.c_str()); return false; }
+    }
     return true;
 }
 static int64_t json_int(const std::string& s, const char* key) {
@@ -415,7 +429,8 @@ static void session() {
             if (ctl_cmd(ctl, "{\"cmd\":\"hello\"}", r) && r.find("\"ok\":true") != std::string::npos) break;
             closesocket(ctl); ctl = INVALID_SOCKET;
         }
-        if (i == 0) { set_status("starting UsbCam on the phone", "Opening the UsbCam app on the phone (keep it unlocked)"); run_out("adb shell am start -n com.harman.usbcam/.MainActivity 2>&1"); }
+        if (i == 0) set_status("starting UsbCam on the phone", "Opening the UsbCam app on the phone (keep it unlocked)");
+        if (i == 0 || i == 4) run_out("adb shell am start -n com.harman.usbcam/.MainActivity 2>&1", 10000);
         sleep_ms(1200);
     }
     if (ctl == INVALID_SOCKET) { set_status("cannot reach the UsbCam app", "Open the UsbCam app on the phone"); return; }
@@ -451,7 +466,15 @@ static void session() {
     { std::lock_guard<std::mutex> l(g_infomu); g_actual = a != std::string::npos ? r.substr(a + 9) : std::string(); }
 
     SOCKET vid = INVALID_SOCKET;
-    for (int i = 0; i < 6 && g_run && vid == INVALID_SOCKET; i++) { vid = tcp_connect(5000, 4000); if (vid == INVALID_SOCKET) sleep_ms(400); }
+    for (int i = 0; i < 12 && g_run && vid == INVALID_SOCKET; i++) {
+        SOCKET c = tcp_connect(5000, 4000);
+        if (c == INVALID_SOCKET) { sleep_ms(400); continue; }
+        char pk;
+        int k = recv(c, &pk, 1, MSG_PEEK);   // the phone sends the codec config right after connect
+        if (k > 0 || (k < 0 && WSAGetLastError() == WSAETIMEDOUT)) { vid = c; break; }
+        ulog("[net] video port closed at once (phone not listening yet), retry %d", i + 1);
+        closesocket(c); sleep_ms(350);
+    }
     if (vid == INVALID_SOCKET) { set_status("cannot open video port", "Could not open the video connection"); closesocket(ctl); return; }
     g_vid = vid;
     Dec d;
