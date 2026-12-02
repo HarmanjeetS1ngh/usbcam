@@ -214,7 +214,7 @@ static Pal pal_dark() {
     Pal p;
     p.surf = Hx(0x121212); p.card = Hx(0x1D1D1D); p.high = Hx(0x2C2C2C); p.pop = Hx(0x272727); p.stage = Hx(0x0A0A0A);
     p.onSurf = Hx(0xEDEDED); p.onVar = Hx(0xCFCFCF); p.outl = Hx(0x8F8F8F); p.outV = Hx(0x393939);
-    p.pri = Hx(0xC6613F); p.onPri = Hx(0x2A0E00); p.secC = Hx(0x4A2E1C); p.onSecC = Hx(0xFFE3D2);   // brand orange
+    p.pri = Hx(0xD4714F); p.onPri = Hx(0x2A0E00); p.secC = Hx(0x4A2E1C); p.onSecC = Hx(0xFFE3D2);   // brand orange
     p.ok = Hx(0x7FE0A0); p.okC = Hx(0x0F4A2C); p.onOkC = Hx(0xB4F7CB);
     p.warn = Hx(0xFFC36B); p.warnC = Hx(0x57400B); p.onWarnC = Hx(0xFFE2B0);
     p.err = Hx(0xFFB4AB); p.errC = Hx(0x8C0A12); p.onErrC = Hx(0xFFE1DD);
@@ -498,36 +498,63 @@ static bool ComboItem(int idx, const char* label, bool sel) {
 }
 
 
-// real slider: thin track, filled part, round thumb. Value text above. released = true on the frame the drag ends after a change.
+// M3-style slider: full-width track with a filled part, tick dots, a round thumb with a hover/press halo, and mark labels underneath.
+// Value text above. Click or drag anywhere on the track; Left/Right (or Up/Down) step by 1 while focused.
+// released = true on the frame a change is finished (drag end or key step).
 static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* unit, bool* released) {
-    const float sc = g_sc, th = 32.0f * sc, trk = 4.0f * sc, kr = 10.0f * sc;
+    const float sc = g_sc, th = 36.0f * sc, trk = 6.0f * sc, kr = 10.0f * sc;
     char tx[48]; snprintf(tx, sizeof tx, "%d %s", *v, unit);
-    TextC(f_med, g_pal.onSurf, tx); Gap(4);
+    TextC(f_med, g_pal.onSurf, tx); Gap(6);
     ImVec2 p = ImGui::GetCursorScreenPos();
     float w = ImGui::GetContentRegionAvail().x;
     ImGui::InvisibleButton(id, ImVec2(w, th));
-    bool act = ImGui::IsItemActive(), hov = ImGui::IsItemHovered();
+    bool act = ImGui::IsItemActive(), hov = ImGui::IsItemHovered(), foc = ImGui::IsItemFocused();
     if (hov || act) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    float x0 = p.x + kr, x1 = p.x + w - kr, cy = p.y + th * 0.5f;
-    bool ch = false;
+    float x0 = p.x + kr, x1 = p.x + w - kr, cy = p.y + th * 0.5f;   // thumb centre travels x0..x1 so the thumb never leaves the track
+    bool ch = false, kb = false;
     if (act && x1 > x0) {
         float t = (ImGui::GetIO().MousePos.x - x0) / (x1 - x0); t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
         int nv = lo + (int)(t * (float)(hi - lo) + 0.5f);
         if (nv != *v) { *v = nv; ch = true; }
     }
+    if (foc && !act) {
+        int d = (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow) ? 1 : 0) - (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow) ? 1 : 0);
+        int nv = std::max(lo, std::min(hi, *v + d));
+        if (d != 0 && nv != *v) { *v = nv; ch = true; kb = true; }
+    }
     int& edited = *ImGui::GetStateStorage()->GetIntRef(ImGui::GetItemID(), 0);
-    if (ch) edited = 1;
-    *released = false;
+    if (ch && !kb) edited = 1;
+    *released = kb;
     if (ImGui::IsItemDeactivated()) { if (edited) *released = true; edited = 0; }
+
     float t = (float)(*v - lo) / (float)(hi - lo), kx = x0 + (x1 - x0) * t;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(ImVec2(x0 - kr, cy - trk * 0.5f), ImVec2(x1 + kr, cy + trk * 0.5f), Cu(g_pal.outV), trk * 0.5f);
-    dl->AddRectFilled(ImVec2(x0 - kr, cy - trk * 0.5f), ImVec2(kx, cy + trk * 0.5f), Cu(g_pal.pri), trk * 0.5f);
+    dl->AddRectFilled(ImVec2(p.x, cy - trk * 0.5f), ImVec2(p.x + w, cy + trk * 0.5f), Cu(Mix(g_pal.card, g_pal.outl, 0.55f)), trk * 0.5f);   // inactive track
+    dl->AddRectFilled(ImVec2(p.x, cy - trk * 0.5f), ImVec2(kx, cy + trk * 0.5f), Cu(g_pal.pri), trk * 0.5f);                                    // active part
+
+    // marks: the ends and every 10 in between (dots on the track, numbers underneath)
+    int mk[16], nm = 0; mk[nm++] = lo;
+    for (int m = (lo / 10 + 1) * 10; m < hi && nm < 15; m += 10) mk[nm++] = m;
+    mk[nm++] = hi;
+    const float lh = TSize(f_small, "0").y;
+    for (int i = 0; i < nm; i++) {
+        float mx = x0 + (x1 - x0) * (float)(mk[i] - lo) / (float)(hi - lo);
+        ImVec4 dc = mk[i] <= *v ? Mix(g_pal.pri, g_pal.onPri, 0.6f) : g_pal.onVar; if (mk[i] > *v) dc.w = 0.6f;
+        dl->AddCircleFilled(ImVec2(mx, cy), 1.5f * sc, Cu(dc), 8);
+        char lb[8]; snprintf(lb, sizeof lb, "%d", mk[i]);
+        ImVec2 ts = TSize(f_small, lb);
+        float lx = std::max(p.x, std::min(p.x + w - ts.x, mx - ts.x * 0.5f));
+        DText(dl, f_small, ImVec2(lx, p.y + th + 2.0f * sc), Cu(g_pal.onVar), lb);
+    }
+
     ImGuiID iid = ImGui::GetItemID();
     float hv = Anim(iid ^ 0x51u, (hov || act) ? 1.0f : 0.0f, 16.0f), ac = Anim(iid ^ 0x52u, act ? 1.0f : 0.0f, 20.0f);
-    float ks = kr * (1.0f + 0.08f * hv + 0.06f * ac);   // half size of the rounded-square knob
-    if (hv > 0.01f) { ImVec4 hc = g_pal.pri; hc.w = (0.10f + 0.14f * ac) * hv; dl->AddRectFilled(ImVec2(kx - ks * 1.55f, cy - ks * 1.55f), ImVec2(kx + ks * 1.55f, cy + ks * 1.55f), Cu(hc), ks * 0.85f); }
-    dl->AddRectFilled(ImVec2(kx - ks, cy - ks), ImVec2(kx + ks, cy + ks), Cu(g_pal.pri), ks * 0.55f);
+    float ks = kr * (1.0f + 0.06f * ac);
+    if (hv > 0.01f) { ImVec4 hc = g_pal.pri; hc.w = (0.12f + 0.14f * ac) * hv; dl->AddCircleFilled(ImVec2(kx, cy), ks * 1.7f, Cu(hc), 32); }   // hover / press halo
+    dl->AddCircleFilled(ImVec2(kx, cy), ks + 3.0f * sc, Cu(g_pal.card), 32);   // card-coloured ring separates the thumb from the track
+    dl->AddCircleFilled(ImVec2(kx, cy), ks, Cu(g_pal.pri), 32);
+    FocusRing(dl, p, ImVec2(p.x + w, p.y + th), S(10));
+    ImGui::Dummy(ImVec2(0, lh + 4.0f * sc));   // room for the mark labels
     return ch;
 }
 
@@ -956,26 +983,24 @@ static void gui_loop() {
         const float sx0 = mg, sy0 = barH, sx1 = (float)ww - panelW, sy1 = (float)wh - statH;
         bool live = have_frame && (now_us() - g_prev_us.load()) < 1500000;
 
-        // the stage hugs the picture (full width, top-aligned with the control cards) so there are no empty bars above or below it
-        bool vid = false;
-        SDL_Rect dst = { 0, 0, 0, 0 };
-        float stx0 = sx0, sty0 = sy0, stx1 = sx1, sty1 = sy1;
-        if (pv && tex && live && tw > 0 && th > 0) {
-            float aw = sx1 - sx0, ah = sy1 - sy0;
-            float s = std::min(aw / (float)tw, ah / (float)th);
-            if (s > 0) {
-                int dw = (int)(tw * s), dh = (int)(th * s);
-                dst.x = (int)(sx0 + (aw - dw) * 0.5f); dst.y = (int)sy0; dst.w = dw; dst.h = dh;
-                stx0 = (float)dst.x; sty0 = (float)dst.y; stx1 = (float)(dst.x + dw); sty1 = (float)(dst.y + dh);
-                vid = true;
-            }
-        }
         SdlCol(ren, g_pal.surf);
         SDL_RenderClear(ren);
         SdlCol(ren, g_pal.stage);
-        SDL_Rect stg = { (int)stx0, (int)sty0, (int)(stx1 - stx0), (int)(sty1 - sty0) };
+        SDL_Rect stg = { (int)sx0, (int)sy0, (int)(sx1 - sx0), (int)(sy1 - sy0) };
         SDL_RenderFillRect(ren, &stg);
-        if (vid) SDL_RenderCopyEx(ren, tex, nullptr, &dst, 0, nullptr, g_mirror.load() ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+        bool vid = false;
+        SDL_Rect dst = { 0, 0, 0, 0 };
+        if (pv && tex && live) {
+            float aw = sx1 - sx0 - 2 * pad, ah = sy1 - sy0 - 2 * pad;
+            float s = std::min(aw / (float)tw, ah / (float)th);
+            if (s > 0) {
+                int dw = (int)(tw * s), dh = (int)(th * s);
+                dst.x = (int)(sx0 + (sx1 - sx0 - dw) * 0.5f); dst.y = (int)(sy0 + (sy1 - sy0 - dh) * 0.5f); dst.w = dw; dst.h = dh;
+                SDL_SetTextureColorMod(tex, 255, 255, 255);
+                SDL_RenderCopyEx(ren, tex, nullptr, &dst, 0, nullptr, g_mirror.load() ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+                vid = true;
+            }
+        }
 
         // phone info (battery etc.) and the code the phone is really sending
         std::string pst, actual;
@@ -1000,7 +1025,12 @@ static void gui_loop() {
         ImDrawList* bg = ImGui::GetBackgroundDrawList();
 
         // preview stage: rounded corners for the stage and for the picture; state text when nothing is live
-        RoundOut(bg, ImVec2(stx0, sty0), ImVec2(stx1, sty1), 16 * sc, 24 * sc, Cu(g_pal.surf));   // round the stage (and the picture with it)
+        RoundOut(bg, ImVec2(sx0, sy0), ImVec2(sx1, sy1), 16 * sc, 24 * sc, Cu(g_pal.surf));
+        if (vid) {   // round the picture's corners; the stroke is clipped to the stage so it never paints outside it
+            bg->PushClipRect(ImVec2(sx0, sy0), ImVec2(sx1, sy1), true);
+            RoundOut(bg, ImVec2((float)dst.x, (float)dst.y), ImVec2((float)(dst.x + dst.w), (float)(dst.y + dst.h)), 10 * sc, 14 * sc, Cu(g_pal.stage));
+            bg->PopClipRect();
+        }
         if (!live || !pv) {
             std::string sub = latch.sub;
             std::string ttl = title;
