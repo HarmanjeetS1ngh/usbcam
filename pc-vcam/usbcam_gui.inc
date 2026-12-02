@@ -999,7 +999,7 @@ static void gui_loop() {
             float s = std::min(aw / (float)tw, ah / (float)th);
             if (s > 0) {
                 int dw = (int)(tw * s), dh = (int)(th * s);
-                dst.x = (int)(sx0 + (sx1 - sx0 - dw) * 0.5f); dst.y = (int)(sy0 + pad);   // top aligned, not centred dst.w = dw; dst.h = dh;
+                dst.x = (int)(sx0 + (sx1 - sx0 - dw) * 0.5f); dst.y = (int)(sy0 + pad); dst.w = dw; dst.h = dh;   // top aligned, not centred
                 SDL_SetTextureColorMod(tex, 255, 255, 255);
                 SDL_RenderCopyEx(ren, tex, nullptr, &dst, 0, nullptr, g_mirror.load() ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
                 vid = true;
