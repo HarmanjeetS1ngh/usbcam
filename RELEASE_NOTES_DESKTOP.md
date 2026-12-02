@@ -1,4 +1,3 @@
 ## What’s new
-- 🔌 Connects reliably after starting the PC: no more hanging on the first adb call, the phone’s video port is retried, and the phone app is woken up twice
-- 🪟 Closing and reopening the app works: it no longer says “already running” without showing the window
-- ⚠️ The Phone card now warns when the phone battery keeps falling while it is plugged in
+- ⏱️ Fixed the delay creeping up to about 1 second: the app now reads video on its own thread so frames can no longer pile up, and if it ever falls behind it jumps straight to the newest picture
+- 📊 The log now shows how far behind the video got, to make any future delay easy to trace

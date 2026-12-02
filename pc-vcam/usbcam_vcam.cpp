@@ -23,6 +23,8 @@ extern "C" {
 }
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <deque>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -210,6 +212,7 @@ static bool want_size(int& w, int& h) {
 }
 
 static std::atomic<int64_t> g_wr_us{0}, g_dec_us{0};
+static std::atomic<int> g_q_max{0}, g_lag_drops{0};   // receive backlog (frames) and frames dropped to catch up, per stats interval
 static std::atomic<int> g_frames{0};
 static std::vector<uint8_t> g_tmpuv;
 
@@ -423,6 +426,38 @@ static std::atomic<int> g_lat_n{0};
 static std::atomic<int64_t> g_lat_sum_us{0};
 static std::atomic<SOCKET> g_vid{INVALID_SOCKET};
 
+// ---------- receiver: keeps the socket empty so frames can never pile up inside TCP / adb (that was the 1 s delay) ----------
+struct RxPkt { std::vector<uint8_t> d; uint32_t len = 0; int64_t pts = 0; uint8_t fl = 0; };
+struct Rx { std::mutex mu; std::condition_variable cv; std::deque<RxPkt> q; bool dead = false; };
+static const size_t LAG_MAX = 4;   // more than this many frames waiting (~130 ms at 30 fps) = behind: jump to the newest key frame
+
+static void rx_thread(SOCKET vid, Rx* rx) {
+    uint8_t h[13];
+    for (;;) {
+        if (!read_n(vid, h, 13)) break;
+        uint32_t len = ((uint32_t)h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3];
+        int64_t pts = 0; for (int i = 4; i < 12; i++) pts = (pts << 8) | h[i];
+        if (len == 0 || len > 16u * 1024 * 1024) { ulog("[error] bad frame length %u", len); break; }
+        RxPkt p; p.d.resize(len + AV_INPUT_BUFFER_PADDING_SIZE); p.len = len; p.pts = pts; p.fl = h[12];
+        if (!read_n(vid, p.d.data(), len)) break;
+        memset(p.d.data() + len, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+        { std::lock_guard<std::mutex> l(rx->mu); rx->q.push_back(std::move(p)); }
+        rx->cv.notify_one();
+    }
+    { std::lock_guard<std::mutex> l(rx->mu); rx->dead = true; }
+    rx->cv.notify_all();
+}
+// Drops every queued frame that comes before the newest key frame (codec config packets stay). Returns how many were dropped; 0 = no key frame queued.
+static int rx_trim(std::deque<RxPkt>& q) {
+    int last = -1;
+    for (int i = (int)q.size() - 1; i >= 0; i--) if ((q[i].fl & 1) && !(q[i].fl & 2)) { last = i; break; }
+    if (last <= 0) return 0;
+    std::deque<RxPkt> keep; int n = 0;
+    for (int i = 0; i < (int)q.size(); i++) { if (i < last && !(q[i].fl & 2)) { n++; continue; } keep.push_back(std::move(q[i])); }
+    q.swap(keep);
+    return n;
+}
+
 static void session() {
     SOCKET ctl = INVALID_SOCKET; std::string r;
     for (int i = 0; i < 8 && g_run && need_stream(); i++) {
@@ -483,10 +518,10 @@ static void session() {
     if (!dec_open(d)) { set_status("decoder open failed", "Video decoder could not start"); closesocket(vid); closesocket(ctl); return; }
     set_status(std::string("streaming (") + g_hw + ")", "Connecting to the phone");
 
-    std::vector<uint8_t> buf(1 << 20);
-    uint8_t h[13];
+    Rx rx;
+    std::thread rt(rx_thread, vid, &rx);
     bool idle_stop = false, restart = false;
-    int64_t t_pst = 0;
+    int64_t t_pst = 0, t_kreq = 0;
     while (g_run) {
         if (g_restart.exchange(false)) { restart = true; break; }                          // the GUI changed the picture settings
         if (!g_gui_active && !consumer_recent((int64_t)g_cfg.idle_s * 1000)) { idle_stop = true; break; }   // no app has used the camera for a while
@@ -495,21 +530,28 @@ static void session() {
             std::string sr;
             if (ctl_cmd(ctl, "{\"cmd\":\"status\"}", sr)) { std::lock_guard<std::mutex> l(g_infomu); g_pstatus = sr; }
         }
-        if (!read_n(vid, h, 13)) break;
-        uint32_t len = ((uint32_t)h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3];
-        int64_t pts = 0; for (int i = 4; i < 12; i++) pts = (pts << 8) | h[i];
-        if (len == 0 || len > 16u * 1024 * 1024) { ulog("[error] bad frame length %u", len); break; }
-        if (buf.size() < len + AV_INPUT_BUFFER_PADDING_SIZE) buf.resize(len + AV_INPUT_BUFFER_PADDING_SIZE);
-        if (!read_n(vid, buf.data(), len)) break;
-        memset(buf.data() + len, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+        RxPkt p; size_t qn = 0; bool need_key = false;
+        {
+            std::unique_lock<std::mutex> l(rx.mu);
+            if (!rx.cv.wait_for(l, std::chrono::milliseconds(100), [&] { return !rx.q.empty() || rx.dead; })) continue;
+            if (rx.q.empty()) break;                                                       // the receiver ended: connection lost
+            if (rx.q.size() > LAG_MAX) {                                                   // behind: skip ahead to the newest key frame
+                size_t before = rx.q.size();
+                int n = rx_trim(rx.q);
+                if (n) { g_lag_drops += n; ulog("[lag] %zu frames were waiting, dropped %d to catch up", before, n); }
+                else if (now_us() - t_kreq > 700000) need_key = true;                      // no key frame queued yet: ask the phone for one
+            }
+            p = std::move(rx.q.front()); rx.q.pop_front(); qn = rx.q.size();
+        }
+        if (need_key) { t_kreq = now_us(); std::string kr; ctl_cmd(ctl, "{\"cmd\":\"keyframe\"}", kr); ulog("[lag] no key frame queued, asked the phone for one"); }
+        if ((int)qn > g_q_max) g_q_max = (int)qn;
         int64_t t0 = now_us();
-        d.p->data = buf.data(); d.p->size = (int)len; d.p->pts = pts; d.p->dts = pts;
+        d.p->data = p.d.data(); d.p->size = (int)p.len; d.p->pts = p.pts; d.p->dts = p.pts;
         if (avcodec_send_packet(d.c, d.p) < 0) continue;
-        if (h[12] & 2) continue;
-        u_long pend = 0; ioctlsocket(vid, FIONREAD, &pend);
-        const bool behind = pend > (u_long)len * 2 + 4096;   // more than ~2 frames already waiting: catch up, show only the newest
+        if (p.fl & 2) continue;
+        const bool behind = qn >= 2;   // newer frames are already waiting: decode this one (the next frames need it) but do not copy/scale/write it
         while (avcodec_receive_frame(d.c, d.f) == 0) {
-            if (behind) { t0 = now_us(); continue; }          // still decoded (needed for the next frames), but no copy/scale/write
+            if (behind) { t0 = now_us(); continue; }
             AVFrame* out = d.f;
             if (d.f->format == AV_PIX_FMT_D3D11) {
                 av_frame_unref(d.sw);
@@ -530,6 +572,7 @@ static void session() {
             t0 = t2;
         }
     }
+    shutdown(vid, SD_BOTH); rt.join();
     dec_close(d);
     std::string dummy;
     if (!g_run || idle_stop || restart) ctl_cmd(ctl, "{\"cmd\":\"stop\"}", dummy);   // free the phone camera when nobody needs it
@@ -625,8 +668,8 @@ static void stats_thread() {
         if (++cycle % 2 == 1) lastG = gpu_pct(lastEng);   // every 10 s (the sample itself takes 0.5 s)
         char gb[96]; if (lastG >= 0) snprintf(gb, sizeof gb, "gpu %.0f%% (%s)", lastG, lastEng.c_str()); else snprintf(gb, sizeof gb, "gpu n/a");
         int w = hd ? hd->want_w : 0, h2 = hd ? hd->want_h : 0;
-        ulog("[stats] %s %dx%d | phone %.1f fps | decode %.1f ms | crop/scale/write %.1f ms | cam->vcam %.0f ms | vcam->FrameServer avg %.1f max %.1f ms | to apps %.1f fps, repeats %lld | cpu feeder %.1f%% frameserver %.1f%% | %s",
-             get_status().c_str(), w, h2, fr / s, fr ? dec / 1000.0 / fr : 0.0, fr ? wr / 1000.0 / fr : 0.0, g_stat_lat.load(), hand, hmax, sfps, (long long)sd, c, fcpu, gb);
+        ulog("[stats] %s %dx%d | phone %.1f fps | decode %.1f ms | crop/scale/write %.1f ms | cam->vcam %.0f ms | vcam->FrameServer avg %.1f max %.1f ms | to apps %.1f fps, repeats %lld | cpu feeder %.1f%% frameserver %.1f%% | %s | backlog max %d frames, dropped %d",
+             get_status().c_str(), w, h2, fr / s, fr ? dec / 1000.0 / fr : 0.0, fr ? wr / 1000.0 / fr : 0.0, g_stat_lat.load(), hand, hmax, sfps, (long long)sd, c, fcpu, gb, g_q_max.exchange(0), g_lag_drops.exchange(0));
     }
     if (fsp) CloseHandle(fsp);
 }
