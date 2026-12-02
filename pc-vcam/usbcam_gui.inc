@@ -149,7 +149,7 @@ static void parse_caps(GuiState& g) {
         for (const JV& x : m->a) {
             GMode gm; gm.w = (int)x.num("w"); gm.h = (int)x.num("h"); gm.note = x.str("note");
             char lb[96], wh[32];
-            snprintf(wh, sizeof wh, "%d" MUL "%d", gm.w, gm.h);
+            snprintf(wh, sizeof wh, "%d\xC3\x97%d", gm.w, gm.h);   // x sign (UTF-8); MUL is defined further down
             std::string nm = x.str("label");
             (void)nm;   // always the plain resolution, never a named one like 1080p in front
             snprintf(lb, sizeof lb, "%s%s", wh, gm.note == "cropped" ? "  (zoomed in)" : gm.note == "unverified" ? "  (untested)" : "");
