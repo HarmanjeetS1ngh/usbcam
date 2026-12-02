@@ -1,2 +1,3 @@
 ## What’s new
-- ⏱️ Fixed the delay slowly creeping up to about 1 second at 4K: if the phone cannot keep up with the chosen frame rate, it now lowers the frame rate a little by itself until the delay is back down, and tells you in the PC window
+- ⏱️ Fixed the delay slowly climbing to about 1 second at 4K and 30 fps: fast noise reduction is back in low-latency mode (the camera could not process 4K frames in time without it)
+- 🛟 If a phone still cannot keep up with the chosen frame rate, it lowers the frame rate a little by itself and tells you in the PC window

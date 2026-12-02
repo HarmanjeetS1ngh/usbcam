@@ -353,7 +353,10 @@ class Streamer(private val ctx: Context, private val onStatus: (String) -> Unit)
         if (ch == null) return
         fun has(a: IntArray?, v: Int) = a?.contains(v) == true
         try {
-            // noise reduction is NOT forced to FAST any more: on the Realme 7 back camera it made the picture visibly noisy (m13e); the template's own mode is used
+            // Fast noise reduction keeps the camera pipeline within one frame time at 4K30. The template's default (high quality) noise reduction made
+            // the Realme 7 fall behind (camToEnc climbing to ~900 ms, M13e), so it stays FAST in low-latency mode. Turn "low latency" off for a cleaner picture at a higher delay.
+            if (has(ch.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES), CaptureRequest.NOISE_REDUCTION_MODE_FAST))
+                b.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
             if (has(ch.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES), CaptureRequest.EDGE_MODE_FAST))
                 b.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
             if (has(ch.get(CameraCharacteristics.HOT_PIXEL_AVAILABLE_HOT_PIXEL_MODES), CaptureRequest.HOT_PIXEL_MODE_FAST))
