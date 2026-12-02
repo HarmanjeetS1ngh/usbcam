@@ -149,10 +149,10 @@ static void parse_caps(GuiState& g) {
         for (const JV& x : m->a) {
             GMode gm; gm.w = (int)x.num("w"); gm.h = (int)x.num("h"); gm.note = x.str("note");
             char lb[96], wh[32];
-            snprintf(wh, sizeof wh, "%dx%d", gm.w, gm.h);
+            snprintf(wh, sizeof wh, "%d" MUL "%d", gm.w, gm.h);
             std::string nm = x.str("label");
-            if (nm.empty() || nm == wh) snprintf(lb, sizeof lb, "%s%s", wh, gm.note == "cropped" ? "  (zoomed in)" : gm.note == "unverified" ? "  (untested)" : "");
-            else snprintf(lb, sizeof lb, "%s  %s%s", nm.c_str(), wh, gm.note == "cropped" ? "  (zoomed in)" : gm.note == "unverified" ? "  (untested)" : "");
+            (void)nm;   // always the plain resolution, never a named one like 1080p in front
+            snprintf(lb, sizeof lb, "%s%s", wh, gm.note == "cropped" ? "  (zoomed in)" : gm.note == "unverified" ? "  (untested)" : "");
             gm.label = lb;
             if (const JV* f = x.get("fps")) for (const JV& q : f->a) gm.fps.push_back((int)q.n);
             if (gm.fps.empty()) gm.fps.push_back(30);
@@ -258,6 +258,7 @@ static ImVec2 TSize(ImFont* f, const char* t, float wrap = 0.0f) {
     ImGui::PushFont(f); ImVec2 s = ImGui::CalcTextSize(t, nullptr, false, wrap); ImGui::PopFont(); return s;
 }
 static void DText(ImDrawList* dl, ImFont* f, ImVec2 pos, ImU32 col, const char* t, float wrap = 0.0f) {
+    pos.x = floorf(pos.x + 0.5f); pos.y = floorf(pos.y + 0.5f);   // whole pixels: text never wobbles while things animate
     ImGui::PushFont(f); dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pos, col, t, nullptr, wrap); ImGui::PopFont();
 }
 static void TextC(ImFont* f, const ImVec4& c, const char* s, bool wrap = false) {
@@ -286,7 +287,9 @@ static void Ico(ImDrawList* dl, int i, ImVec2 c, int size, ImU32 col);   // defi
 // smooth value: eases toward goal (exponential), keyed per widget; the loop redraws every frame so it just plays
 static float Anim(ImGuiID id, float goal, float speed) {
     float& v = *ImGui::GetStateStorage()->GetFloatRef(id, goal);
-    v += (goal - v) * std::min(1.0f, ImGui::GetIO().DeltaTime * speed);
+    float dt = std::min(ImGui::GetIO().DeltaTime, 1.0f / 30.0f);   // a slow frame never makes an animation jump
+    v += (goal - v) * std::min(1.0f, dt * speed);
+    if (fabsf(goal - v) < 0.002f) v = goal;
     return v;
 }
 static bool IsLight() { return g_pal.surf.x > 0.5f; }
@@ -347,7 +350,7 @@ static bool Switch(const char* id, bool* v) {
         ImVec4 o = g_pal.outl; o.w = 1.0f - t;
         dl->AddRect(ImVec2(p.x + sc, p.y + sc), ImVec2(p.x + w - sc, p.y + h - sc), Cu(o), rr, 0, 2.0f * sc);
     }
-    float sq = (18.0f + 3.0f * t + 1.0f * hv) * sc;   // rounded square thumb, grows a little when on / hovered
+    float sq = (18.0f + 3.0f * t) * sc;   // rounded square thumb, grows a little when on / hovered
     float tx = p.x + 5.0f * sc + (w - 10.0f * sc - sq) * t, ty = p.y + (h - sq) * 0.5f;
     dl->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + sq, ty + sq), Cu(Mix(g_pal.outl, g_pal.onPri, t)), 6.0f * sc);
     FocusRing(dl, p, ImVec2(p.x + w, p.y + h), rr);
@@ -442,7 +445,7 @@ static bool ModernCombo(const char* id, const char* preview, int nItems) {
     float hv = Anim(sk ^ 0x11u, (hov || open) ? 1.0f : 0.0f, 14.0f), ov = Anim(sk ^ 0x22u, open ? 1.0f : 0.0f, 16.0f);
     ImVec2 a = p, b(p.x + w, p.y + h);
     dl->AddRectFilled(a, b, Cu(Mix(g_pal.card, g_pal.onSurf, 0.04f + 0.04f * hv)), r);
-    dl->AddRect(a, b, Cu(Mix(Mix(g_pal.outV, g_pal.outl, hv), g_pal.pri, ov)), r, 0, (1.0f + ov) * sc);
+    dl->AddRect(a, b, Cu(Mix(Mix(g_pal.outV, g_pal.outl, hv), g_pal.pri, ov)), r, 0, 1.5f * sc);
     FocusRing(dl, a, b, r);
     ImVec2 ts = TSize(f_body, preview);
     dl->PushClipRect(ImVec2(a.x, a.y), ImVec2(b.x - 40.0f * sc, b.y), true);
@@ -452,12 +455,12 @@ static bool ModernCombo(const char* id, const char* preview, int nItems) {
     ImVec2 ch[3] = { ImVec2(cx - q, cy - q * 0.5f * d), ImVec2(cx, cy + q * 0.5f * d), ImVec2(cx + q, cy - q * 0.5f * d) };
     dl->AddPolyline(ch, 3, Cu(Mix(g_pal.onVar, g_pal.pri, ov)), 0, 2.0f * sc);
     if (!open) { stg->SetFloat(sk ^ 0x33u, 0.0f); return false; }
-    float ot = stg->GetFloat(sk ^ 0x33u, 0.0f); ot += (1.0f - ot) * std::min(1.0f, ImGui::GetIO().DeltaTime * 16.0f); stg->SetFloat(sk ^ 0x33u, ot);
-    float e = 1.0f - (1.0f - ot) * (1.0f - ot), slide = (1.0f - e) * 8.0f * sc;   // fade in + slide 8dp
+    float ot = stg->GetFloat(sk ^ 0x33u, 0.0f); ot += (1.0f - ot) * std::min(1.0f, std::min(ImGui::GetIO().DeltaTime, 1.0f / 30.0f) * 16.0f); stg->SetFloat(sk ^ 0x33u, ot);
+    float e = 1.0f - (1.0f - ot) * (1.0f - ot), slide = 0.0f;   // fade in only: a moving popup looked jittery
     float est = (float)nItems * 40.0f * sc + 12.0f * sc, mx = 320.0f * sc; if (est > mx) est = mx;
     float below = ImGui::GetIO().DisplaySize.y - (b.y + 6.0f * sc) - 8.0f * sc;
-    if (below >= est) ImGui::SetNextWindowPos(ImVec2(a.x, b.y + 6.0f * sc - slide), ImGuiCond_Always);
-    else ImGui::SetNextWindowPos(ImVec2(a.x, a.y - 6.0f * sc + slide), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+    if (below >= est) ImGui::SetNextWindowPos(ImVec2(floorf(a.x), floorf(b.y + 6.0f * sc - slide)), ImGuiCond_Always);
+    else ImGui::SetNextWindowPos(ImVec2(floorf(a.x), floorf(a.y - 6.0f * sc + slide)), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0), ImVec2(w, mx));
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, e);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 14.0f * sc);
@@ -486,7 +489,7 @@ static bool ComboItem(int idx, const char* label, bool sel) {
     if (sel) dl->AddRectFilled(a, b, Cu(Mix(g_pal.pop, g_pal.pri, 0.14f + 0.05f * hv)), r);
     else if (hv > 0.01f) dl->AddRectFilled(a, b, Cu(Mix(g_pal.pop, g_pal.onSurf, 0.09f * hv)), r);
     ImVec2 ts = TSize(f_body, label);
-    DText(dl, f_body, ImVec2(a.x + 12.0f * sc + 2.0f * sc * hv, a.y + (h - ts.y) * 0.5f), Cu(g_pal.onSurf), label);
+    DText(dl, f_body, ImVec2(a.x + 12.0f * sc, a.y + (h - ts.y) * 0.5f), Cu(g_pal.onSurf), label);
     if (sel) {
         float cx = b.x - 22.0f * sc, cy = a.y + h * 0.5f;
         ImVec2 ck[3] = { ImVec2(cx - 5.0f * sc, cy), ImVec2(cx - 1.5f * sc, cy + 3.5f * sc), ImVec2(cx + 5.5f * sc, cy - 4.0f * sc) };
@@ -550,9 +553,9 @@ static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* un
     ImGuiID iid = ImGui::GetItemID();
     float hv = Anim(iid ^ 0x51u, (hov || act) ? 1.0f : 0.0f, 16.0f), ac = Anim(iid ^ 0x52u, act ? 1.0f : 0.0f, 20.0f);
     float ks = kr * (1.0f + 0.06f * ac);
-    if (hv > 0.01f) { ImVec4 hc = g_pal.pri; hc.w = (0.12f + 0.14f * ac) * hv; dl->AddCircleFilled(ImVec2(kx, cy), ks * 1.7f, Cu(hc), 32); }   // hover / press halo
-    dl->AddCircleFilled(ImVec2(kx, cy), ks + 3.0f * sc, Cu(g_pal.card), 32);   // card-coloured ring separates the thumb from the track
-    dl->AddCircleFilled(ImVec2(kx, cy), ks, Cu(g_pal.pri), 32);
+    if (hv > 0.01f) { ImVec4 hc = g_pal.pri; hc.w = (0.12f + 0.14f * ac) * hv; float hs = ks * 1.6f; dl->AddRectFilled(ImVec2(kx - hs, cy - hs), ImVec2(kx + hs, cy + hs), Cu(hc), hs * 0.38f); }   // hover / press halo
+    { float rs = ks + 3.0f * sc; dl->AddRectFilled(ImVec2(kx - rs, cy - rs), ImVec2(kx + rs, cy + rs), Cu(g_pal.card), rs * 0.38f); }   // card-coloured ring separates the thumb from the track
+    dl->AddRectFilled(ImVec2(kx - ks, cy - ks), ImVec2(kx + ks, cy + ks), Cu(g_pal.pri), ks * 0.38f);   // rounded square thumb
     FocusRing(dl, p, ImVec2(p.x + w, p.y + th), S(10));
     ImGui::Dummy(ImVec2(0, lh + 4.0f * sc));   // room for the mark labels
     return ch;
@@ -567,7 +570,8 @@ static int Segmented(const char* id, const char* const* lab, int n, int sel) {
     int res = sel;
     ImGuiID key = ImGui::GetID(id);
     float& ai = *ImGui::GetStateStorage()->GetFloatRef(key ^ 0xA11u, (float)sel);
-    ai += ((float)sel - ai) * std::min(1.0f, ImGui::GetIO().DeltaTime * 14.0f);   // indicator slides between segments
+    ai += ((float)sel - ai) * std::min(1.0f, std::min(ImGui::GetIO().DeltaTime, 1.0f / 30.0f) * 14.0f);
+    if (fabsf((float)sel - ai) < 0.002f) ai = (float)sel;   // indicator slides between segments
     dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Cu(Mix(g_pal.card, g_pal.onSurf, 0.06f)), S(10));
     dl->AddRect(p, ImVec2(p.x + w, p.y + h), Cu(g_pal.outV), S(10), 0, 1.0f * sc);
     const float ih = h - pad * 2.0f;
@@ -693,7 +697,7 @@ static bool PillButton(const char* id, const char* label, bool filled) {
     bool hov = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     ImVec4 bg = filled ? g_pal.pri : g_pal.secC, fg = filled ? g_pal.onPri : g_pal.onSecC;
-    dl->AddRectFilled(p, q, Cu(hov ? Mix(bg, fg, act ? 0.16f : 0.10f) : bg), h * 0.5f);
+    dl->AddRectFilled(p, q, Cu(Mix(bg, fg, (act ? 0.16f : 0.10f) * Anim(ImGui::GetItemID() ^ 0x89u, hov ? 1.0f : 0.0f, 16.0f))), h * 0.5f);
     DText(dl, f_label, ImVec2(p.x + (w - ts.x) * 0.5f, p.y + (h - ts.y) * 0.5f), Cu(fg), label);
     FocusRing(dl, p, q, h * 0.5f);
     return pr;
@@ -979,7 +983,7 @@ static void gui_loop() {
         int ww = 0, wh = 0;
         SDL_GetRendererOutputSize(ren, &ww, &wh);
         float panelW = 380 * sc; if (panelW > ww * 0.5f) panelW = ww * 0.5f;
-        const float mg = S(GUT), pad = 8 * sc, barH = 56 * sc, statH = 36 * sc;
+        const float mg = S(GUT), pad = 8 * sc, barH = 62 * sc, statH = 36 * sc;
         const float sx0 = mg, sy0 = barH, sx1 = (float)ww - panelW, sy1 = (float)wh - statH;
         bool live = have_frame && (now_us() - g_prev_us.load()) < 1500000;
 
@@ -995,7 +999,7 @@ static void gui_loop() {
             float s = std::min(aw / (float)tw, ah / (float)th);
             if (s > 0) {
                 int dw = (int)(tw * s), dh = (int)(th * s);
-                dst.x = (int)(sx0 + (sx1 - sx0 - dw) * 0.5f); dst.y = (int)(sy0 + (sy1 - sy0 - dh) * 0.5f); dst.w = dw; dst.h = dh;
+                dst.x = (int)(sx0 + (sx1 - sx0 - dw) * 0.5f); dst.y = (int)(sy0 + pad);   // top aligned, not centred dst.w = dw; dst.h = dh;
                 SDL_SetTextureColorMod(tex, 255, 255, 255);
                 SDL_RenderCopyEx(ren, tex, nullptr, &dst, 0, nullptr, g_mirror.load() ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
                 vid = true;
@@ -1073,7 +1077,7 @@ static void gui_loop() {
                 bool pr = ImGui::InvisibleButton(id, ImVec2(bs, bs));
                 bool hv = ImGui::IsItemHovered();
                 if (hv) { ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); ImGui::PushFont(f_small); ImGui::SetTooltip("%s", tip); ImGui::PopFont(); }
-                ImVec4 fill = (hv && en) ? Mix(g_pal.secC, g_pal.onSecC, 0.10f) : g_pal.secC;
+                ImVec4 fill = Mix(g_pal.secC, g_pal.onSecC, 0.10f * Anim(ImGui::GetItemID() ^ 0x88u, (hv && en) ? 1.0f : 0.0f, 16.0f));
                 ImVec2 ctr(pp.x + bs * 0.5f, pp.y + bs * 0.5f);
                 dl->AddCircleFilled(ctr, bs * 0.5f, Cu(fill), 32);
                 if (glyph) Ico(dl, gs.s.light ? IC_MOON : IC_SUN, ctr, IS_ROW, Cu(g_pal.onSecC));
@@ -1136,8 +1140,21 @@ static void gui_loop() {
         ImGui::SetNextWindowSize(ImVec2(panelW, sy1 - barH));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(mg, 0));
         ImGui::Begin("##panel", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
         ImGui::PopStyleVar();
+        {   // eased mouse-wheel scrolling (the panel's own wheel handling is off)
+            static float stgt = 0.0f, slast = 0.0f;
+            ImGuiIO& sio = ImGui::GetIO();
+            float scur = ImGui::GetScrollY(), smax = ImGui::GetScrollMaxY();
+            if (fabsf(scur - slast) > 1.5f) stgt = scur;   // moved by the scrollbar or a resize
+            if (sio.MouseWheel != 0.0f && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && !ImGui::IsPopupOpen((const char*)nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) stgt -= sio.MouseWheel * 80.0f * sc;
+            stgt = std::max(0.0f, std::min(stgt, smax));
+            scur += (stgt - scur) * std::min(1.0f, std::min(sio.DeltaTime, 1.0f / 30.0f) * 14.0f);
+            if (fabsf(stgt - scur) < 1.0f) scur = stgt;
+            scur = floorf(scur + 0.5f);
+            if (scur != ImGui::GetScrollY()) ImGui::SetScrollY(scur);
+            slast = scur;
+        }
 
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));   // vertical gaps between cards are explicit (Gap)
 
@@ -1291,6 +1308,16 @@ static void gui_loop() {
         }
         CardEnd();
         Gap(GUT);
+        {   // soft fade where the controls scroll under the top and bottom edge (drawn last; the scrollbar is drawn after it)
+            ImDrawList* fd = ImGui::GetWindowDrawList();
+            ImVec2 wp = ImGui::GetWindowPos(); float fw = ImGui::GetWindowWidth(), fh = S(28), wh2 = ImGui::GetWindowHeight();
+            float sy = ImGui::GetScrollY(), smx = ImGui::GetScrollMaxY();
+            float ta = std::min(1.0f, sy / fh), ba = std::min(1.0f, (smx - sy) / fh);
+            ImVec4 o = g_pal.surf, z = g_pal.surf; z.w = 0.0f;
+            ImVec4 ot = o; ot.w = ta; ImVec4 ob = o; ob.w = ba;
+            if (ta > 0.01f) fd->AddRectFilledMultiColor(wp, ImVec2(wp.x + fw, wp.y + fh), Cu(ot), Cu(ot), Cu(z), Cu(z));
+            if (ba > 0.01f) fd->AddRectFilledMultiColor(ImVec2(wp.x, wp.y + wh2 - fh), ImVec2(wp.x + fw, wp.y + wh2), Cu(z), Cu(z), Cu(ob), Cu(ob));
+        }
         ImGui::PopStyleVar();
         ImGui::End();
 
