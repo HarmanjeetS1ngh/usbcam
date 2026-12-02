@@ -282,3 +282,6 @@ User report: desktop app fails to connect ~5 of 10 times after booting the PC. C
 3. Video port race: adb accepts the PC socket even if the phone's port 5000 is not listening yet, then closes it => 'connection lost' and a full restart. Fixed: MSG_PEEK check, up to 12 quick retries without restarting the session (log `[net] video port closed at once`).
 4. `am start` now also repeated at try 5 of the hello wait.
 Not changed: pc-recv viewer (same old run_out; test tool), OBS plugin (polls already; same get-state whole-string compare), phone app (no rebuild needed).
+
+## M13c reopen shows "UsbCam is already running" (usbcam_vcam.cpp)
+Closing the window left the process alive (a worker thread was slow/stuck in shutdown, so the single-instance mutex stayed held and the next start got the message box). Fix: after gui_loop returns a detached watchdog ends the process after 3 s (virtual camera is Session lifetime, goes away with the process); and the startup takeover now also kills a leftover UsbCam.exe/usbcam_vcam.exe after 4 s instead of showing the message. UNBUILT. Log lines: `[shutdown] workers did not finish` (tells which closes were slow), `[start] ending old copy`.

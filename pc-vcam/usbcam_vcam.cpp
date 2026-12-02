@@ -10,6 +10,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <tlhelp32.h>
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfvirtualcamera.h>
@@ -721,6 +722,21 @@ static bool vcam_enable(bool on, std::string& err) {
 #include "usbcam_gui.inc"
 #endif
 
+// Ends every other UsbCam / usbcam_vcam process (not this one). Used when an old copy is stuck while shutting down.
+static void kill_other_instances() {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return;
+    PROCESSENTRY32W pe = {}; pe.dwSize = sizeof pe;
+    DWORD me = GetCurrentProcessId();
+    for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
+        if (pe.th32ProcessID == me) continue;
+        if (_wcsicmp(pe.szExeFile, L"UsbCam.exe") != 0 && _wcsicmp(pe.szExeFile, L"usbcam_vcam.exe") != 0) continue;
+        HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pe.th32ProcessID);
+        if (h) { ulog("[start] ending old copy (pid %lu) that was still shutting down", pe.th32ProcessID); TerminateProcess(h, 0); CloseHandle(h); }
+    }
+    CloseHandle(snap);
+}
+
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     for (int i = 1; i < argc; i++) {
@@ -748,6 +764,7 @@ int main(int argc, char** argv) {
         // another copy (for example the tray's background program) is running: ask it to quit, then take over
         bool got = false;
         for (int i = 0; i < 12 && !got; i++) {
+            if (i == 8) kill_other_instances();   // still there 4 s after the quit request: it is stuck, end it
             if (i == 0 || i == 6) { SOCKET c = tcp_connect(g_cfg.port, 1000); if (c != INVALID_SOCKET) { std::string rr; ctl_cmd(c, "{\"cmd\":\"quit\"}", rr); closesocket(c); } }
             CloseHandle(one);
             sleep_ms(500);
@@ -790,6 +807,8 @@ int main(int argc, char** argv) {
 #ifdef UCV_GUI
     gui_loop();   // returns when the window is closed
     g_run = false;
+    // the window is gone now: make sure the process is too, even if a worker thread is stuck (adb call, socket, Media Foundation)
+    std::thread([] { sleep_ms(3000); ulog("[shutdown] workers did not finish in 3 s, ending the process"); fflush(nullptr); TerminateProcess(GetCurrentProcess(), 0); }).detach();
 #else
     int64_t t_start = now_us();
     while (g_run) {
