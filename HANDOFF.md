@@ -1,5 +1,8 @@
 # UsbCam handoff (update at the end of every milestone)
 
+## RULE for every build (do not skip)
+The update dialogs show the release text = `RELEASE_NOTES.md` (phone, workflow build.yml) and `RELEASE_NOTES_DESKTOP.md` (desktop, build-vcam.yml) as they are in the pushed commit. REWRITE both files for every build so they list exactly what changed in THIS build compared with the previous release (user-facing words, "- " items, emoji first), and include them in the zip. Old text = stale dialog. If a build changes only one side, still replace the other file's text with "- Small fixes" or leave an accurate single line.
+
 ## Goal
 DroidCam-style Android app: phone camera -> PC over USB, lowest latency, native resolution
 (up to 4K60 where the phone's hardware encoder allows), controllable from PC, appears in OBS 33.0.3.
