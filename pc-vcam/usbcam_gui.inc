@@ -233,7 +233,8 @@ static Pal pal_light() {
 
 static Pal g_pal;
 static float g_sc = 1.0f;
-static ImFont *f_body = nullptr, *f_small = nullptr, *f_label = nullptr, *f_title = nullptr, *f_head = nullptr;   // nullptr = default font
+// type roles: Sora (primary) = headings f_head/f_title and interactive labels f_label (buttons, segments, chips); Inter (secondary) = reading and data: f_body, f_small, f_med (field labels, values, readouts)
+static ImFont *f_body = nullptr, *f_small = nullptr, *f_label = nullptr, *f_title = nullptr, *f_head = nullptr, *f_med = nullptr;   // nullptr = default font
 #define S(x) ((x) * g_sc)
 
 static void apply_theme(const Pal& p) {
@@ -282,11 +283,29 @@ static void Ico(ImDrawList* dl, int i, ImVec2 c, int size, ImU32 col);   // defi
 // 2 = title -> subtitle, 4 = field label -> field. All vertical gaps are explicit (item spacing is 0 inside cards).
 #define GUT 12.0f
 #define CPAD 16.0f
+// smooth value: eases toward goal (exponential), keyed per widget; the loop redraws every frame so it just plays
+static float Anim(ImGuiID id, float goal, float speed) {
+    float& v = *ImGui::GetStateStorage()->GetFloatRef(id, goal);
+    v += (goal - v) * std::min(1.0f, ImGui::GetIO().DeltaTime * speed);
+    return v;
+}
+static bool IsLight() { return g_pal.surf.x > 0.5f; }
 #define IGAP 16.0f   // gap between items inside a card (cards themselves are GUT apart)
 static void Gap(float dp) { ImGui::Dummy(ImVec2(0, S(dp))); }
 
 // card: 16dp radius, 16dp padding, 1dp outline, grows with its content
+static ImGuiID g_cardKey = 0;
 static void CardBegin(const char* id) {
+    g_cardKey = ImGui::GetID(id) ^ 0xC0FFEEu;
+    float ch = ImGui::GetStateStorage()->GetFloat(g_cardKey, 0.0f);   // height from the last frame, for the shadow
+    if (ch > 0.0f && IsLight()) {   // light mode: soft drop shadow, no outline
+        ImVec2 p = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        for (int k = 8; k >= 1; k--) {
+            float e = S(1.5f) * (float)k;
+            dl->AddRectFilled(ImVec2(p.x - e, p.y + S(4) - e), ImVec2(p.x + w + e, p.y + S(4) + ch + e), Cu(ImVec4(0, 0, 0, 0.011f)), S(16) + e);
+        }
+    }
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, S(16));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(S(CPAD), S(CPAD)));
     ImGui::BeginChild(id, ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
@@ -297,8 +316,9 @@ static void CardBegin(const char* id) {
 static void CardEnd() {
     ImGui::PopStyleVar();
     ImVec2 p = ImGui::GetWindowPos(), s = ImGui::GetWindowSize();
-    ImGui::GetWindowDrawList()->AddRect(ImVec2(p.x + 0.5f, p.y + 0.5f), ImVec2(p.x + s.x - 0.5f, p.y + s.y - 0.5f), Cu(g_pal.outV), S(16), 0, 1.0f);
+    if (!IsLight()) ImGui::GetWindowDrawList()->AddRect(ImVec2(p.x + 0.5f, p.y + 0.5f), ImVec2(p.x + s.x - 0.5f, p.y + s.y - 0.5f), Cu(g_pal.outV), S(16), 0, 1.0f);   // dark mode: outline
     ImGui::EndChild();
+    ImGui::GetStateStorage()->SetFloat(g_cardKey, s.y);
 }
 // hairline between a card header and its content: 12 above, 1 px, 12 below
 static void Rule() {
@@ -312,31 +332,25 @@ static void Rule() {
 
 // M3 switch, compact: 44x24dp track; the thumb grows and shows a check when on
 static bool Switch(const char* id, bool* v) {
-    const float sc = g_sc, w = 48.0f * sc, h = 28.0f * sc;
+    const float sc = g_sc, w = 52.0f * sc, h = 30.0f * sc, rr = 9.0f * sc;
     ImVec2 p = ImGui::GetCursorScreenPos();
     bool ch = false;
     if (ImGui::InvisibleButton(id, ImVec2(w, h))) { *v = !*v; ch = true; }
     bool hov = ImGui::IsItemHovered();
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    float goal = *v ? 1.0f : 0.0f;
-    float& tr = *ImGui::GetStateStorage()->GetFloatRef(ImGui::GetItemID(), goal);
-    tr += (goal - tr) * std::min(1.0f, ImGui::GetIO().DeltaTime * 20.0f);
-    const float t = tr;
+    ImGuiID iid = ImGui::GetItemID();
+    const float t = Anim(iid, *v ? 1.0f : 0.0f, 16.0f), hv = Anim(iid ^ 0x77u, hov ? 1.0f : 0.0f, 14.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImVec4 off = hov ? Mix(g_pal.high, g_pal.onSurf, 0.08f) : g_pal.high;
-    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Cu(Mix(off, g_pal.pri, t)), h * 0.5f);
+    ImVec4 off = Mix(g_pal.high, g_pal.onSurf, 0.08f * hv);
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Cu(Mix(off, g_pal.pri, t)), rr);   // rounded rectangle track
     if (t < 0.98f) {
         ImVec4 o = g_pal.outl; o.w = 1.0f - t;
-        dl->AddRect(ImVec2(p.x + sc, p.y + sc), ImVec2(p.x + w - sc, p.y + h - sc), Cu(o), h * 0.5f, 0, 2.0f * sc);
+        dl->AddRect(ImVec2(p.x + sc, p.y + sc), ImVec2(p.x + w - sc, p.y + h - sc), Cu(o), rr, 0, 2.0f * sc);
     }
-    float cx = p.x + 14.0f * sc + (w - 28.0f * sc) * t, cy = p.y + h * 0.5f;
-    dl->AddCircleFilled(ImVec2(cx, cy), (8.0f + 3.0f * t) * sc, Cu(Mix(g_pal.outl, g_pal.onPri, t)), 24);
-    if (t > 0.5f) {
-        ImVec4 k = g_pal.pri; k.w = (t - 0.5f) * 2.0f;
-        ImVec2 pts[3] = { ImVec2(cx - 3.5f * sc, cy), ImVec2(cx - 1.0f * sc, cy + 2.5f * sc), ImVec2(cx + 3.5f * sc, cy - 2.5f * sc) };
-        dl->AddPolyline(pts, 3, Cu(k), 0, 1.8f * sc);
-    }
-    FocusRing(dl, p, ImVec2(p.x + w, p.y + h), h * 0.5f);
+    float sq = (18.0f + 3.0f * t + 1.0f * hv) * sc;   // rounded square thumb, grows a little when on / hovered
+    float tx = p.x + 5.0f * sc + (w - 10.0f * sc - sq) * t, ty = p.y + (h - sq) * 0.5f;
+    dl->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + sq, ty + sq), Cu(Mix(g_pal.outl, g_pal.onPri, t)), 6.0f * sc);
+    FocusRing(dl, p, ImVec2(p.x + w, p.y + h), rr);
     return ch;
 }
 // ---- card building blocks. Hierarchy: title 20 semibold > row label 18 regular > description 16 muted; icons always neutral, inside a tonal tile ----
@@ -347,7 +361,7 @@ static void IconTile(ImDrawList* dl, int icon, ImVec2 p, float sz, int isize, bo
 }
 // card header: 44dp tile, title and the state line (2dp apart), optional master switch on the right
 static bool CardHeader(int icon, const char* title, const char* sub, const ImVec4& subc, const char* id, bool* sw, bool en = true) {
-    const float tile = S(44), gap = S(12), swW = S(48);
+    const float tile = S(44), gap = S(12), swW = S(52);
     ImVec2 p = ImGui::GetCursorScreenPos();
     float avail = ImGui::GetContentRegionAvail().x;
     float tx = tile + gap, tw = avail - tx - (sw ? swW + gap : 0.0f);
@@ -360,7 +374,7 @@ static bool CardHeader(int icon, const char* title, const char* sub, const ImVec
     DText(dl, f_small, ImVec2(p.x + tx, ty + t1.y + S(4)), Cu(subc), sub, tw);
     bool ch = false;
     if (sw) {
-        ImGui::SetCursorScreenPos(ImVec2(p.x + avail - swW, p.y + (hh - S(28)) * 0.5f));
+        ImGui::SetCursorScreenPos(ImVec2(p.x + avail - swW, p.y + (hh - S(30)) * 0.5f));
         ImGui::BeginDisabled(!en);
         ch = Switch(id, sw);
         ImGui::EndDisabled();
@@ -371,7 +385,7 @@ static bool CardHeader(int icon, const char* title, const char* sub, const ImVec
 }
 // option row: 36dp tile, label, one muted description line, switch on the right
 static bool ToggleRow(int icon, const char* label, const char* desc, const char* id, bool* sw) {
-    const float tile = S(36), gap = S(12), swW = S(48);
+    const float tile = S(36), gap = S(12), swW = S(52);
     ImVec2 p = ImGui::GetCursorScreenPos();
     float avail = ImGui::GetContentRegionAvail().x;
     float tx = tile + gap, tw = avail - tx - swW - gap;
@@ -382,7 +396,7 @@ static bool ToggleRow(int icon, const char* label, const char* desc, const char*
     float ty = p.y + (hh - block) * 0.5f;
     DText(dl, f_body, ImVec2(p.x + tx, ty), Cu(g_pal.onSurf), label);
     DText(dl, f_small, ImVec2(p.x + tx, ty + t1.y + S(2)), Cu(g_pal.onVar), desc, tw);
-    ImGui::SetCursorScreenPos(ImVec2(p.x + avail - swW, p.y + (hh - S(28)) * 0.5f));
+    ImGui::SetCursorScreenPos(ImVec2(p.x + avail - swW, p.y + (hh - S(30)) * 0.5f));
     bool ch = Switch(id, sw);
     ImGui::SetCursorScreenPos(p);
     ImGui::Dummy(ImVec2(avail, hh));
@@ -395,12 +409,12 @@ static void MetricRow(int icon, const char* label, const char* value, float frac
     float avail = ImGui::GetContentRegionAvail().x;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float x0 = p.x + tile + gap, x1 = p.x + avail;
-    ImVec2 ls = TSize(f_body, label), vs = TSize(f_label, value);
+    ImVec2 ls = TSize(f_body, label), vs = TSize(f_med, value);
     float lh = std::max(ls.y, vs.y), block = lh + S(6) + bh, hh = std::max(tile, block);
     IconTile(dl, icon, ImVec2(p.x, p.y + (hh - tile) * 0.5f), tile, IS_ROW, false);
     float ty = p.y + (hh - block) * 0.5f;
     DText(dl, f_body, ImVec2(x0, ty + (lh - ls.y) * 0.5f), Cu(g_pal.onSurf), label);
-    DText(dl, f_label, ImVec2(x1 - vs.x, ty + (lh - vs.y) * 0.5f), Cu(frac < 0 ? g_pal.onVar : g_pal.onSurf), value);
+    DText(dl, f_med, ImVec2(x1 - vs.x, ty + (lh - vs.y) * 0.5f), Cu(frac < 0 ? g_pal.onVar : g_pal.onSurf), value);
     float by = floorf(ty + lh + S(6));
     dl->AddRectFilled(ImVec2(x0, by), ImVec2(x1, by + bh), Cu(Mix(g_pal.high, g_pal.onVar, 0.22f)), bh * 0.5f);
     if (frac > 0.0f) {
@@ -410,9 +424,9 @@ static void MetricRow(int icon, const char* label, const char* value, float frac
     ImGui::Dummy(ImVec2(avail, hh));
 }
 // small label above a field
-static void FieldLabel(const char* t) { TextC(f_label, g_pal.onVar, t); Gap(6); }
+static void FieldLabel(const char* t) { TextC(f_med, g_pal.onVar, t); Gap(6); }
 
-// ---- modern dropdown: rounded field with a chevron, floating rounded menu with roomy items, check on the chosen one ----
+// ---- modern dropdown: rounded field with a chevron, floating rounded menu that fades and slides in, roomy items, check on the chosen one ----
 static bool ModernCombo(const char* id, const char* preview, int nItems) {
     const float sc = g_sc, h = 44.0f * sc, r = 12.0f * sc;
     ImVec2 p = ImGui::GetCursorScreenPos();
@@ -425,33 +439,37 @@ static bool ModernCombo(const char* id, const char* preview, int nItems) {
     bool hov = ImGui::IsItemHovered();
     if (ImGui::IsItemClicked() && !wasOpen) { ImGui::OpenPopup(id); open = true; }
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    float hv = Anim(sk ^ 0x11u, (hov || open) ? 1.0f : 0.0f, 14.0f), ov = Anim(sk ^ 0x22u, open ? 1.0f : 0.0f, 16.0f);
     ImVec2 a = p, b(p.x + w, p.y + h);
-    dl->AddRectFilled(a, b, Cu(Mix(g_pal.card, g_pal.onSurf, (hov || open) ? 0.08f : 0.04f)), r);
-    dl->AddRect(a, b, Cu(open ? g_pal.pri : (hov ? g_pal.outl : g_pal.outV)), r, 0, open ? 2.0f * sc : 1.0f * sc);
+    dl->AddRectFilled(a, b, Cu(Mix(g_pal.card, g_pal.onSurf, 0.04f + 0.04f * hv)), r);
+    dl->AddRect(a, b, Cu(Mix(Mix(g_pal.outV, g_pal.outl, hv), g_pal.pri, ov)), r, 0, (1.0f + ov) * sc);
     FocusRing(dl, a, b, r);
     ImVec2 ts = TSize(f_body, preview);
     dl->PushClipRect(ImVec2(a.x, a.y), ImVec2(b.x - 40.0f * sc, b.y), true);
     DText(dl, f_body, ImVec2(a.x + 14.0f * sc, a.y + (h - ts.y) * 0.5f), Cu(g_pal.onSurf), preview);
     dl->PopClipRect();
-    float cx = b.x - 22.0f * sc, cy = a.y + h * 0.5f, q = 4.5f * sc, d = open ? -1.0f : 1.0f;
+    float cx = b.x - 22.0f * sc, cy = a.y + h * 0.5f, q = 4.5f * sc, d = 1.0f - 2.0f * ov;   // chevron turns over as the menu opens
     ImVec2 ch[3] = { ImVec2(cx - q, cy - q * 0.5f * d), ImVec2(cx, cy + q * 0.5f * d), ImVec2(cx + q, cy - q * 0.5f * d) };
-    dl->AddPolyline(ch, 3, Cu(open ? g_pal.pri : g_pal.onVar), 0, 2.0f * sc);
-    if (!open) return false;
+    dl->AddPolyline(ch, 3, Cu(Mix(g_pal.onVar, g_pal.pri, ov)), 0, 2.0f * sc);
+    if (!open) { stg->SetFloat(sk ^ 0x33u, 0.0f); return false; }
+    float ot = stg->GetFloat(sk ^ 0x33u, 0.0f); ot += (1.0f - ot) * std::min(1.0f, ImGui::GetIO().DeltaTime * 16.0f); stg->SetFloat(sk ^ 0x33u, ot);
+    float e = 1.0f - (1.0f - ot) * (1.0f - ot), slide = (1.0f - e) * 8.0f * sc;   // fade in + slide 8dp
     float est = (float)nItems * 40.0f * sc + 12.0f * sc, mx = 320.0f * sc; if (est > mx) est = mx;
     float below = ImGui::GetIO().DisplaySize.y - (b.y + 6.0f * sc) - 8.0f * sc;
-    if (below >= est) ImGui::SetNextWindowPos(ImVec2(a.x, b.y + 6.0f * sc), ImGuiCond_Always);
-    else ImGui::SetNextWindowPos(ImVec2(a.x, a.y - 6.0f * sc), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+    if (below >= est) ImGui::SetNextWindowPos(ImVec2(a.x, b.y + 6.0f * sc - slide), ImGuiCond_Always);
+    else ImGui::SetNextWindowPos(ImVec2(a.x, a.y - 6.0f * sc + slide), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0), ImVec2(w, mx));
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, e);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 14.0f * sc);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f * sc, 6.0f * sc));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 2.0f * sc));
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_Border, g_pal.outV);
     if (ImGui::BeginPopup(id)) return true;
-    ImGui::PopStyleColor(); ImGui::PopStyleVar(4);
+    ImGui::PopStyleColor(); ImGui::PopStyleVar(5);
     return false;
 }
-static void ComboEnd() { ImGui::EndPopup(); ImGui::PopStyleColor(); ImGui::PopStyleVar(4); }
+static void ComboEnd() { ImGui::EndPopup(); ImGui::PopStyleColor(); ImGui::PopStyleVar(5); }
 static bool ComboItem(int idx, const char* label, bool sel) {
     const float sc = g_sc, h = 38.0f * sc, r = 9.0f * sc;
     ImVec2 p = ImGui::GetCursorScreenPos();
@@ -459,14 +477,16 @@ static bool ComboItem(int idx, const char* label, bool sel) {
     ImGui::PushID(idx);
     bool pr = ImGui::InvisibleButton("##it", ImVec2(w, h));
     bool hov = ImGui::IsItemHovered();
+    ImGuiID iid = ImGui::GetItemID();
     ImGui::PopID();
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    float hv = Anim(iid ^ 0x44u, hov ? 1.0f : 0.0f, 18.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 a = p, b(p.x + w, p.y + h);
-    if (sel) dl->AddRectFilled(a, b, Cu(Mix(g_pal.pop, g_pal.pri, 0.16f)), r);
-    else if (hov) dl->AddRectFilled(a, b, Cu(Mix(g_pal.pop, g_pal.onSurf, 0.09f)), r);
+    if (sel) dl->AddRectFilled(a, b, Cu(Mix(g_pal.pop, g_pal.pri, 0.14f + 0.05f * hv)), r);
+    else if (hv > 0.01f) dl->AddRectFilled(a, b, Cu(Mix(g_pal.pop, g_pal.onSurf, 0.09f * hv)), r);
     ImVec2 ts = TSize(f_body, label);
-    DText(dl, f_body, ImVec2(a.x + 12.0f * sc, a.y + (h - ts.y) * 0.5f), Cu(g_pal.onSurf), label);
+    DText(dl, f_body, ImVec2(a.x + 12.0f * sc + 2.0f * sc * hv, a.y + (h - ts.y) * 0.5f), Cu(g_pal.onSurf), label);
     if (sel) {
         float cx = b.x - 22.0f * sc, cy = a.y + h * 0.5f;
         ImVec2 ck[3] = { ImVec2(cx - 5.0f * sc, cy), ImVec2(cx - 1.5f * sc, cy + 3.5f * sc), ImVec2(cx + 5.5f * sc, cy - 4.0f * sc) };
@@ -482,7 +502,7 @@ static bool ComboItem(int idx, const char* label, bool sel) {
 static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* unit, bool* released) {
     const float sc = g_sc, th = 32.0f * sc, trk = 4.0f * sc, kr = 10.0f * sc;
     char tx[48]; snprintf(tx, sizeof tx, "%d %s", *v, unit);
-    TextC(f_label, g_pal.onSurf, tx); Gap(4);
+    TextC(f_med, g_pal.onSurf, tx); Gap(4);
     ImVec2 p = ImGui::GetCursorScreenPos();
     float w = ImGui::GetContentRegionAvail().x;
     ImGui::InvisibleButton(id, ImVec2(w, th));
@@ -503,46 +523,50 @@ static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* un
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(ImVec2(x0 - kr, cy - trk * 0.5f), ImVec2(x1 + kr, cy + trk * 0.5f), Cu(g_pal.outV), trk * 0.5f);
     dl->AddRectFilled(ImVec2(x0 - kr, cy - trk * 0.5f), ImVec2(kx, cy + trk * 0.5f), Cu(g_pal.pri), trk * 0.5f);
-    if (hov || act) { ImVec4 hc = g_pal.pri; hc.w = act ? 0.24f : 0.14f; dl->AddCircleFilled(ImVec2(kx, cy), kr * 1.7f, Cu(hc)); }
-    dl->AddCircleFilled(ImVec2(kx, cy), kr, Cu(g_pal.pri));
+    ImGuiID iid = ImGui::GetItemID();
+    float hv = Anim(iid ^ 0x51u, (hov || act) ? 1.0f : 0.0f, 16.0f), ac = Anim(iid ^ 0x52u, act ? 1.0f : 0.0f, 20.0f);
+    float ks = kr * (1.0f + 0.08f * hv + 0.06f * ac);   // half size of the rounded-square knob
+    if (hv > 0.01f) { ImVec4 hc = g_pal.pri; hc.w = (0.10f + 0.14f * ac) * hv; dl->AddRectFilled(ImVec2(kx - ks * 1.55f, cy - ks * 1.55f), ImVec2(kx + ks * 1.55f, cy + ks * 1.55f), Cu(hc), ks * 0.85f); }
+    dl->AddRectFilled(ImVec2(kx - ks, cy - ks), ImVec2(kx + ks, cy + ks), Cu(g_pal.pri), ks * 0.55f);
     return ch;
 }
 
 // M3 segmented button (32dp); returns the (possibly new) selected index
 static int Segmented(const char* id, const char* const* lab, int n, int sel) {
-    const float sc = g_sc, h = 36.0f * sc;
-    float w = ImGui::GetContentRegionAvail().x, sw = w / (float)n;
+    const float sc = g_sc, h = 42.0f * sc, pad = 4.0f * sc;
+    float w = ImGui::GetContentRegionAvail().x, sw = (w - pad * 2.0f) / (float)n;
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     int res = sel;
+    ImGuiID key = ImGui::GetID(id);
+    float& ai = *ImGui::GetStateStorage()->GetFloatRef(key ^ 0xA11u, (float)sel);
+    ai += ((float)sel - ai) * std::min(1.0f, ImGui::GetIO().DeltaTime * 14.0f);   // indicator slides between segments
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Cu(Mix(g_pal.card, g_pal.onSurf, 0.06f)), h * 0.5f);
+    dl->AddRect(p, ImVec2(p.x + w, p.y + h), Cu(g_pal.outV), h * 0.5f, 0, 1.0f * sc);
+    const float ih = h - pad * 2.0f;
     ImGui::PushID(id);
     for (int i = 0; i < n; i++) {
-        ImVec2 a(p.x + sw * (float)i, p.y), b(p.x + sw * (float)(i + 1), p.y + h);
+        ImVec2 a(p.x + pad + sw * (float)i, p.y + pad), b(a.x + sw, a.y + ih);
         ImGui::SetCursorScreenPos(a);
         ImGui::PushID(i);
-        bool pr = ImGui::InvisibleButton("##seg", ImVec2(b.x - a.x, h));
+        bool pr = ImGui::InvisibleButton("##seg", ImVec2(sw, ih));
         bool hov = ImGui::IsItemHovered();
-        FocusRing(dl, a, b, h * 0.5f);
+        float hv = Anim(ImGui::GetItemID() ^ 0x66u, (hov && i != sel) ? 1.0f : 0.0f, 16.0f);
+        FocusRing(dl, a, b, ih * 0.5f);
         ImGui::PopID();
         if (pr) res = i;
         if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-        ImDrawFlags fl = n == 1 ? ImDrawFlags_RoundCornersAll : (i == 0 ? ImDrawFlags_RoundCornersLeft : (i == n - 1 ? ImDrawFlags_RoundCornersRight : ImDrawFlags_RoundCornersNone));
-        bool on = i == sel;
-        if (on) dl->AddRectFilled(a, b, Cu(g_pal.secC), h * 0.5f, fl);
-        else if (hov) dl->AddRectFilled(a, b, Cu(Mix(g_pal.card, g_pal.onSurf, 0.08f)), h * 0.5f, fl);
-        ImVec4 fg = on ? g_pal.onSecC : g_pal.onVar;
-        ImVec2 ts = TSize(f_label, lab[i]);
-        float ck = on ? 12.0f * sc + 6.0f * sc : 0.0f;
-        float x0 = a.x + ((b.x - a.x) - (ts.x + ck)) * 0.5f, cy = a.y + h * 0.5f;
-        if (on) {
-            ImVec2 pts[3] = { ImVec2(x0, cy), ImVec2(x0 + 3.5f * sc, cy + 3.5f * sc), ImVec2(x0 + 10.0f * sc, cy - 3.5f * sc) };
-            dl->AddPolyline(pts, 3, Cu(fg), 0, 2.0f * sc);
-        }
-        DText(dl, f_label, ImVec2(x0 + ck, cy - ts.y * 0.5f), Cu(fg), lab[i]);
+        if (hv > 0.01f) dl->AddRectFilled(a, b, Cu(Mix(g_pal.card, g_pal.onSurf, 0.07f * hv + 0.06f)), ih * 0.5f);
     }
     ImGui::PopID();
-    for (int i = 1; i < n; i++) dl->AddLine(ImVec2(p.x + sw * (float)i, p.y), ImVec2(p.x + sw * (float)i, p.y + h), Cu(g_pal.outl), 1.0f);
-    dl->AddRect(p, ImVec2(p.x + w, p.y + h), Cu(g_pal.outl), h * 0.5f, 0, 1.0f);
+    float ix = p.x + pad + sw * ai;
+    dl->AddRectFilled(ImVec2(ix, p.y + pad), ImVec2(ix + sw, p.y + pad + ih), Cu(g_pal.pri), ih * 0.5f);   // rounded-rectangle pill indicator
+    for (int i = 0; i < n; i++) {
+        float ov = std::max(0.0f, 1.0f - fabsf(ai - (float)i));
+        ImVec2 ts = TSize(f_label, lab[i]);
+        float cx = p.x + pad + sw * ((float)i + 0.5f), cy = p.y + h * 0.5f;
+        DText(dl, f_label, ImVec2(cx - ts.x * 0.5f, cy - ts.y * 0.5f), Cu(Mix(g_pal.onVar, g_pal.onPri, ov)), lab[i]);
+    }
     ImGui::SetCursorScreenPos(ImVec2(p.x, p.y));
     ImGui::Dummy(ImVec2(w, h));
     return res;
@@ -722,9 +746,9 @@ static void up_dialog(float ww, float wh) {
         char pb[24]; if (pc >= 0) snprintf(pb, sizeof pb, "%d %%", pc); else pb[0] = 0;
         float avail = ImGui::GetContentRegionAvail().x;
         ImVec2 p = ImGui::GetCursorScreenPos();
-        ImVec2 l1 = TSize(f_body, pc >= 0 ? "Downloading" : "Getting the update ready..."), v1 = TSize(f_label, pb);
+        ImVec2 l1 = TSize(f_body, pc >= 0 ? "Downloading" : "Getting the update ready..."), v1 = TSize(f_med, pb);
         DText(ImGui::GetWindowDrawList(), f_body, ImVec2(p.x, p.y), Cu(g_pal.onSurf), pc >= 0 ? "Downloading" : "Getting the update ready...");
-        if (pc >= 0) DText(ImGui::GetWindowDrawList(), f_label, ImVec2(p.x + avail - v1.x, p.y + (l1.y - v1.y) * 0.5f), Cu(g_pal.onSurf), pb);
+        if (pc >= 0) DText(ImGui::GetWindowDrawList(), f_med, ImVec2(p.x + avail - v1.x, p.y + (l1.y - v1.y) * 0.5f), Cu(g_pal.onSurf), pb);
         ImGui::Dummy(ImVec2(avail, l1.y));
         Gap(8);
         UpBar(pc >= 0 ? pc / 100.0f : -1.0f);
@@ -752,14 +776,14 @@ static void up_dialog(float ww, float wh) {
 static void up_snack(float cx, float yb, float maxw, const std::string& msg, double age, double life) {
     float a = (float)std::min(1.0, std::min(age / 0.15, (life - age) / 0.30));
     if (a <= 0.0f) return;
-    float tw = std::min(TSize(f_label, msg.c_str()).x, maxw);
-    float th = CenterWrap(nullptr, f_label, 0, 0, 0, msg, maxw);
+    float tw = std::min(TSize(f_med, msg.c_str()).x, maxw);
+    float th = CenterWrap(nullptr, f_med, 0, 0, 0, msg, maxw);
     float w = tw + S(40), h = th + S(24);
     ImVec4 bgc = g_pal.onSurf, fgc = g_pal.surf; bgc.w = a; fgc.w = a;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     float y = yb - h - S(24) * (2.0f - a);   // rises 24dp while it appears
     dl->AddRectFilled(ImVec2(cx - w * 0.5f, y), ImVec2(cx + w * 0.5f, y + h), Cu(bgc), std::min(h * 0.5f, S(20)));
-    CenterWrap(dl, f_label, cx, y + S(12), Cu(fgc), msg, maxw);
+    CenterWrap(dl, f_med, cx, y + S(12), Cu(fgc), msg, maxw);
 }
 
 template <class F> static auto imrender(F f, ImDrawData* d, SDL_Renderer* r, int) -> decltype(f(d, r), void()) { f(d, r); }
@@ -801,14 +825,14 @@ static void build_ui(float sc) {
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
     io.FontGlobalScale = 1.0f;
-    f_body = f_small = f_label = f_title = f_head = nullptr;
+    f_body = f_small = f_label = f_title = f_head = f_med = nullptr;
     char wd[MAX_PATH]; UINT wn = GetWindowsDirectoryA(wd, MAX_PATH);
     std::string fdir = std::string(wn ? wd : "C:\\Windows") + "\\Fonts\\";
     char md[MAX_PATH]; DWORD mn = GetModuleFileNameA(nullptr, md, MAX_PATH);
     std::string edir = mn ? std::string(md, mn) : std::string();
     { size_t k = edir.find_last_of("\\/"); edir = k == std::string::npos ? std::string() : edir.substr(0, k + 1); }
     auto has = [](const std::string& p) { return GetFileAttributesA(p.c_str()) != INVALID_FILE_ATTRIBUTES; };
-    std::string sreg = edir + "fonts\\Sora-Regular.ttf", ssemi = edir + "fonts\\Sora-SemiBold.ttf", inter = edir + "fonts\\Inter-Regular.ttf";
+    std::string sreg = edir + "fonts\\Sora-Regular.ttf", ssemi = edir + "fonts\\Sora-SemiBold.ttf", inter = edir + "fonts\\Inter-Regular.ttf", imed = edir + "fonts\\Inter-Medium.ttf";
     std::string head, body; float hz = 0.95f, bz = 1.0f;   // Sora runs wide, so its sizes are trimmed a little
     if (has(ssemi)) head = ssemi; else if (has(sreg)) head = sreg;
     if (has(inter)) body = inter; else if (has(sreg)) { body = sreg; bz = 0.95f; }
@@ -818,6 +842,7 @@ static void build_ui(float sc) {
         ImFontConfig fc; fc.OversampleH = 2; fc.OversampleV = 2;   // smooth, even strokes
         f_body = io.Fonts->AddFontFromFileTTF(body.c_str(), 18.0f * bz * sc, &fc);    // body (Inter)
         f_small = io.Fonts->AddFontFromFileTTF(body.c_str(), 16.0f * sc, &fc);        // supporting text (never smaller than 16)
+        f_med = io.Fonts->AddFontFromFileTTF((has(imed) ? imed : body).c_str(), 16.5f * bz * sc, &fc);   // field labels, values, readouts (Inter Medium)
         f_label = io.Fonts->AddFontFromFileTTF(head.c_str(), 17.0f * hz * sc, &fc);   // buttons, chips, field labels (Sora)
         f_title = io.Fonts->AddFontFromFileTTF(head.c_str(), 22.0f * hz * sc, &fc);   // card titles (Sora)
         f_head = io.Fonts->AddFontFromFileTTF(head.c_str(), 26.0f * hz * sc, &fc);    // app name / empty-state headline (Sora)

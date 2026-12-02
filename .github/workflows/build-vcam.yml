@@ -60,6 +60,8 @@ jobs:
           python -m pip install --quiet fonttools
           python -m fontTools.varLib.instancer inter-vf.ttf wght=400 opsz=14 -o out/fonts/Inter-Regular.ttf
           if ($LASTEXITCODE -ne 0) { throw 'Inter regular failed' }
+          python -m fontTools.varLib.instancer inter-vf.ttf wght=500 opsz=14 -o out/fonts/Inter-Medium.ttf
+          if ($LASTEXITCODE -ne 0) { throw 'Inter medium failed' }
           Add-Content out/fonts/README.txt "Inter typeface, SIL Open Font License 1.1 - https://github.com/rsms/inter"
           Get-ChildItem out/fonts
       - uses: actions/upload-artifact@v4
