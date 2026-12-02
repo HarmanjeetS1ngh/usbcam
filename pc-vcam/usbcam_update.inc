@@ -139,7 +139,7 @@ static std::string up_http_get(const std::string& url, bool json, const std::fun
     std::wstring target = std::wstring(path, uc.dwUrlPathLength) + std::wstring(extra, uc.dwExtraInfoLength);
     UpHandle ses(WinHttpOpen(L"UsbCam-Updater/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
     if (!ses.h) return up_winerr(GetLastError());
-    WinHttpSetTimeouts(ses.h, 10000, 10000, 15000, 20000);
+    WinHttpSetTimeouts(ses.h, 15000, 30000, 60000, 60000);
     UpHandle con(WinHttpConnect(ses.h, std::wstring(host, uc.dwHostNameLength).c_str(), uc.nPort, 0));
     if (!con.h) return up_winerr(GetLastError());
     UpHandle req(WinHttpOpenRequest(con.h, L"GET", target.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
@@ -283,23 +283,31 @@ static void up_download_async() {
         auto fail = [&](const std::string& e) { ulog("[update] %s", e.c_str()); { std::lock_guard<std::mutex> l(g_up.mu); g_up.err = e; } g_up.st = UP_FAILED; };
         std::wstring dir = up_temp_dir(), zip = dir + L"UsbCam-desktop.zip";
         DeleteFileW(zip.c_str());
-        FILE* f = _wfopen(zip.c_str(), L"wb");
-        if (!f) { fail("could not write to the temporary folder"); return; }
-        UpSha sha; long long done = 0, total = 0;
-        std::string err = up_http_get(info.url, false, [&](const char* d, size_t n) {
-            if (g_up.cancel) return false;
-            if (fwrite(d, 1, n, f) != n) return false;
-            sha.add(d, n); done += n;
-            long long t = info.size > 0 ? info.size : total;
-            if (t > 0) g_up.pct = (int)std::min<long long>(100, done * 100 / t); else g_up.pct = 0;
-            return true;
-        }, &total);
-        fclose(f);
+        std::string err, got; long long done = 0, total = 0;
+        for (int attempt = 1; attempt <= 3; attempt++) {   // flaky connections: start over up to 3 times
+            DeleteFileW(zip.c_str());
+            FILE* f = _wfopen(zip.c_str(), L"wb");
+            if (!f) { fail("could not write to the temporary folder"); return; }
+            UpSha sha; done = 0; total = 0; g_up.pct = -1;
+            err = up_http_get(info.url, false, [&](const char* d, size_t n) {
+                if (g_up.cancel) return false;
+                if (fwrite(d, 1, n, f) != n) return false;
+                sha.add(d, n); done += n;
+                long long t = info.size > 0 ? info.size : total;
+                if (t > 0) g_up.pct = (int)std::min<long long>(100, done * 100 / t); else g_up.pct = 0;
+                return true;
+            }, &total);
+            fclose(f);
+            if (err.empty()) got = sha.hex();
+            if (err.empty() || g_up.cancel || err == "stopped") break;
+            ulog("[update] attempt %d failed: %s", attempt, err.c_str());
+            if (attempt < 3) Sleep(2000);
+        }
         if (g_up.cancel) { DeleteFileW(zip.c_str()); g_up.st = UP_AVAIL; return; }
         if (!err.empty()) { DeleteFileW(zip.c_str()); fail(err == "stopped" ? std::string("could not save the download") : err); return; }
         if (info.size > 0 && done != info.size) { DeleteFileW(zip.c_str()); fail("the download was incomplete"); return; }
         if (info.digest.compare(0, 7, "sha256:") == 0) {   // GitHub computes this for every release asset
-            std::string want = info.digest.substr(7), got = sha.hex();
+            std::string want = info.digest.substr(7);
             for (auto& c : want) c = (char)tolower((unsigned char)c);
             if (got.empty() || got != want) { DeleteFileW(zip.c_str()); fail("the download did not match GitHub's checksum"); return; }
         }
