@@ -1048,6 +1048,10 @@ static void gui_loop() {
                 snprintf(vb, sizeof vb, "%s" SEP "%.0f ms", q, lat);
                 MetricRow(IC_SIGNAL, "Connection", vb, (float)r, r >= 0.9 ? g_pal.pri : (r >= 0.6 ? g_pal.warn : g_pal.err));
             } else MetricRow(IC_SIGNAL, "Connection", "No video", -1.0f, g_pal.pri);
+            if (conn && !pj.str("drain").empty()) {
+                Gap(GUT);
+                TextC(f_small, g_pal.warn, pj.str("drain").c_str(), true);
+            }
             if (conn && pj.num("guardStage") > 0) {
                 std::string gm = pj.str("guard");
                 Gap(GUT);

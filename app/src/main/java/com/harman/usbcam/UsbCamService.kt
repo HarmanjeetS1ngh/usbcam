@@ -42,12 +42,13 @@ class UsbCamService : Service() {
         // thermal / battery guard thresholds (battery temperature in deg C)
         private const val T_REDUCE = 42f; private const val T_STOP = 46f; private const val T_RECOVER = 39f; private const val T_RESUME = 40f
         private const val BATT_STOP = 10
+        private const val BATT_LOW = 20; private const val BATT_OK = 30   // below 20 % (even when plugged in) halve the bitrate; restore at 30 %
         const val CONTROL_PORT = 5002
         private const val CHANNEL = "usbcam"
         @Volatile var status = "Idle"
         @Volatile var listener: ((String) -> Unit)? = null
         @Volatile var battLevel = -1; @Volatile var battTemp = 0f; @Volatile var plugged = false
-        @Volatile var thermal = 0; @Volatile var guardMsg = ""; @Volatile var guardStage = 0   // 0 ok, 1 bitrate reduced, 2 stopped
+        @Volatile var drainMsg = ""; @Volatile var thermal = 0; @Volatile var guardMsg = ""; @Volatile var guardStage = 0   // 0 ok, 1 bitrate reduced, 2 stopped
     }
 
     private val lock = Any()
@@ -79,6 +80,7 @@ class UsbCamService : Service() {
     private val caps: JSONObject by lazy { Caps.build(this) }
     private val ui = Handler(Looper.getMainLooper())
     private var baseBr = 0
+    private var drainRefT = 0L; private var drainRefLvl = -1   // plugged-in drain detection (10 min window)
     private var guardBlock: String? = null
     private val guardTick = object : Runnable { override fun run() { guardCheck(); ui.postDelayed(this, 5000) } }
 
@@ -201,7 +203,7 @@ class UsbCamService : Service() {
     private fun state(s: Streamer?): JSONObject {
         val o = JSONObject().put("state", if (s == null) "idle" else "streaming").put("msg", status)
             .put("batt", battLevel).put("tempC", battTemp.toDouble()).put("plugged", plugged).put("thermal", thermal)
-            .put("guardStage", guardStage).put("guard", guardMsg).put("guardOn", Prefs(this).guard)
+            .put("guardStage", guardStage).put("guard", guardMsg).put("drain", drainMsg).put("guardOn", Prefs(this).guard)
             .put("sel", selJson())
         if (s != null) {
             val c = s.cfgNow
@@ -300,6 +302,19 @@ class UsbCamService : Service() {
             thermal = if (Build.VERSION.SDK_INT >= 29) (getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus else 0
         } catch (_: Exception) {}
         val on = Prefs(this).guard
+        // plugged in but the battery still falls (laptop USB ports give only a few watts): warn after 10 minutes, shown in the PC window
+        run {
+            val now = SystemClock.elapsedRealtime()
+            if (streamer != null && plugged && battLevel >= 0) {
+                if (drainRefLvl < 0) { drainRefT = now; drainRefLvl = battLevel }
+                else if (now - drainRefT >= 10 * 60 * 1000L) {
+                    drainMsg = if (battLevel <= drainRefLvl - 2) "Battery is draining while plugged in ($drainRefLvl% to $battLevel% in 10 min). The USB port gives too little power: use a wall charger with a data cable/hub, or lower the quality." else ""
+                    drainRefT = now; drainRefLvl = battLevel
+                }
+            } else { drainRefLvl = -1; drainMsg = "" }
+        }
+        val lowBatt = battLevel in 0..BATT_LOW
+        val battOk = battLevel < 0 || battLevel >= BATT_OK
         val hot = battTemp >= T_STOP || thermal >= 3 || (!plugged && battLevel in 0..BATT_STOP)
         val warm = battTemp >= T_REDUCE || thermal >= 2
         val cool = battTemp <= T_RECOVER && thermal <= 1
@@ -315,14 +330,14 @@ class UsbCamService : Service() {
                 if (s != null) synchronized(lock) { stopStream() }
                 setStatus(guardBlock!!)
             }
-        } else if (s != null && warm && guardStage == 0) {
+        } else if (s != null && (warm || lowBatt) && guardStage == 0) {
             guardStage = 1; baseBr = s.cfgNow?.bitrate ?: baseBr
             s.setBitrate(baseBr / 2)
-            guardMsg = "Warm (${"%.1f".format(battTemp)} C): bitrate halved"
+            guardMsg = if (warm) "Warm (${"%.1f".format(battTemp)} C): bitrate halved" else "Battery at $battLevel%${if (plugged) " and not charging fast enough" else ""}: bitrate halved to save power"
             setStatus(guardMsg)
-        } else if (s != null && cool && guardStage == 1) {
+        } else if (s != null && cool && battOk && guardStage == 1) {
             s.setBitrate(baseBr); guardStage = 0; guardMsg = ""
-            setStatus("Cooled down: bitrate restored")
+            setStatus("Cooled down / charged: bitrate restored")
         }
     }
 
