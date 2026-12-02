@@ -97,6 +97,7 @@ class Streamer(private val ctx: Context, private val onStatus: (String) -> Unit)
         codecConfig = null
         drainQueue()
         cfgNow = cfg
+        fpsCap = 0; govPrev = 0.0; govBad = 0; govLastNs = System.nanoTime(); UsbCamService.govMsg = ""
         drops = 0; encFrames = 0; encBytes = 0; camFrames = 0
         encT = System.nanoTime(); camT = encT
 
@@ -204,6 +205,7 @@ class Streamer(private val ctx: Context, private val onStatus: (String) -> Unit)
                     encFpsNow = (encFrames / sec).toFloat(); encMbpsNow = (encBytes * 8 / sec / 1e6).toFloat()
                     val sn = sendN.getAndSet(0); val su = sendUs.getAndSet(0)
                     log("enc fps=${"%.1f".format(encFpsNow)} Mbps=${"%.1f".format(encMbpsNow)} drops=$drops camToEnc=${"%.1f".format(if (latN > 0) latSum / latN else 0.0)}ms queueSend=${"%.2f".format(if (sn > 0) su / 1000.0 / sn else 0.0)}ms")
+                    governor(if (latN > 0) latSum / latN else 0.0)
                     encFrames = 0; encBytes = 0; encT = now; latSum = 0.0; latN = 0
                 }
                 buf.position(info.offset); buf.limit(info.offset + info.size)
@@ -316,6 +318,7 @@ class Streamer(private val ctx: Context, private val onStatus: (String) -> Unit)
         try {
             val r = mgr.getCameraCharacteristics(logicalId)
                 .get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: return ""
+            aeRanges = r.toList()
             val up = r.map { it.upper }
             val tgt = up.filter { it >= cfg.fps }.minOrNull() ?: (up.maxOrNull() ?: cfg.fps)
             aeRange = r.filter { it.upper == tgt }.maxByOrNull { it.lower }
@@ -434,6 +437,37 @@ class Streamer(private val ctx: Context, private val onStatus: (String) -> Unit)
         }
     }
 
+    // ---- latency governor ----
+    // When the phone cannot process the requested fps (seen on Realme 7 at 4K: encoder ~29.4 fps for a 30 fps camera), frames queue up between
+    // camera and encoder and camToEnc climbs by ~25 ms every second until the queue is full (~0.9 s). Detect that and lower the camera fps in
+    // steps of 3 (down to 15) until the queue drains. It stays lowered until the stream is restarted.
+    private var aeRanges: List<Range<Int>> = emptyList()
+    @Volatile private var fpsCap = 0
+    private var govPrev = 0.0; private var govBad = 0; private var govLastNs = 0L
+
+    private fun capRange(): Range<Int>? {
+        val cap = fpsCap; if (cap <= 0) return null
+        return aeRanges.filter { it.upper <= cap }.sortedWith(compareBy<Range<Int>>({ it.upper }, { it.lower })).lastOrNull() ?: Range(cap, cap)
+    }
+
+    private fun governor(lat: Double) {
+        val cfg = builderCfg ?: return
+        val now = System.nanoTime()
+        val cur = if (fpsCap > 0) fpsCap else cfg.fps
+        val rising = lat > 300 && lat - govPrev > 30     // growing fast
+        val high = lat > 600                              // or already stuck at a high level
+        val draining = lat < govPrev - 20                 // going down by itself: leave it alone
+        govPrev = lat
+        if ((rising || high) && !draining) govBad++ else govBad = 0
+        if (govBad >= 2 && now - govLastNs > 8_000_000_000L && cur > 15) {
+            val next = maxOf(15, cur - 3)
+            fpsCap = next; govLastNs = now; govBad = 0
+            UsbCamService.govMsg = "The phone cannot keep up with ${cfg.w}x${cfg.h} at $cur fps (delay ${lat.toInt()} ms): lowered to $next fps to keep the delay down"
+            log("GOV camToEnc=${"%.0f".format(lat)}ms encFps=${"%.1f".format(encFpsNow)}: fps cap $cur -> $next")
+            camHandler?.post { if (running) pushRequest() }
+        }
+    }
+
     private fun pushRequest() {
         val s = session ?: return
         try { buildReq()?.let { s.setRepeatingRequest(it, captureCb, camHandler) } } catch (e: Exception) { log("setRepeatingRequest: ${e.message}") }
@@ -444,7 +478,7 @@ class Streamer(private val ctx: Context, private val onStatus: (String) -> Unit)
         try {
             return cam.createCaptureRequest(if (cfg.tpl > 0) cfg.tpl else CameraDevice.TEMPLATE_RECORD).apply {
                 for (o in curOuts) addTarget(o)
-                set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, aeRange ?: Range(cfg.fps, cfg.fps))
+                set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, capRange() ?: aeRange ?: Range(cfg.fps, cfg.fps))
                 // Electronic stabilisation holds back several frames (measured on Realme 7: ~140 ms instead of ~250 ms at 4K), so it is off
                 // in low-latency mode (default). Turn "low latency" off in the app if you want a stabilised picture while holding the phone.
                 if ((cfg.nostab || cfg.ll >= 1) && camChars?.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)?.contains(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF) == true)

@@ -48,7 +48,7 @@ class UsbCamService : Service() {
         @Volatile var status = "Idle"
         @Volatile var listener: ((String) -> Unit)? = null
         @Volatile var battLevel = -1; @Volatile var battTemp = 0f; @Volatile var plugged = false
-        @Volatile var drainMsg = ""; @Volatile var thermal = 0; @Volatile var guardMsg = ""; @Volatile var guardStage = 0   // 0 ok, 1 bitrate reduced, 2 stopped
+        @Volatile var drainMsg = ""; @Volatile var govMsg = ""; @Volatile var thermal = 0; @Volatile var guardMsg = ""; @Volatile var guardStage = 0   // 0 ok, 1 bitrate reduced, 2 stopped
     }
 
     private val lock = Any()
@@ -203,7 +203,7 @@ class UsbCamService : Service() {
     private fun state(s: Streamer?): JSONObject {
         val o = JSONObject().put("state", if (s == null) "idle" else "streaming").put("msg", status)
             .put("batt", battLevel).put("tempC", battTemp.toDouble()).put("plugged", plugged).put("thermal", thermal)
-            .put("guardStage", guardStage).put("guard", guardMsg).put("drain", drainMsg).put("guardOn", Prefs(this).guard)
+            .put("guardStage", guardStage).put("guard", guardMsg).put("drain", drainMsg).put("gov", govMsg).put("guardOn", Prefs(this).guard)
             .put("sel", selJson())
         if (s != null) {
             val c = s.cfgNow
