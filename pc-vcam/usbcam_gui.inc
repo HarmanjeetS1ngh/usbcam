@@ -1041,6 +1041,10 @@ static void gui_loop() {
             float tsz = 112 * sc, gap = 24 * sc;   // icon tile
             float total = tsz + gap + t1.y + 8 * sc + t2h;
             float cx = (sx0 + sx1) * 0.5f, y = (sy0 + sy1) * 0.5f - total * 0.5f;
+            {   // stage fill sized to its content (icon + title + text), with padding; the live picture needs no extra fill because it is the content
+                float cwid = std::max(tsz, std::max(t1.x, TSize(f_body, sub.c_str(), bw).x)), pd = 32 * sc;
+                bg->AddRectFilled(ImVec2(cx - cwid * 0.5f - pd, y - pd), ImVec2(cx + cwid * 0.5f + pd, y + total + pd), Cu(g_pal.stage), 24 * sc);
+            }
             bg->AddRectFilled(ImVec2(cx - tsz * 0.5f, y), ImVec2(cx + tsz * 0.5f, y + tsz), Cu(g_pal.card), 32 * sc);
             bg->AddRect(ImVec2(cx - tsz * 0.5f + 0.5f, y + 0.5f), ImVec2(cx + tsz * 0.5f - 0.5f, y + tsz - 0.5f), Cu(g_pal.outV), 32 * sc, 0, 1.0f);
             Ico(bg, live ? IC_VIDOFF : (kind == 3 ? IC_ALERT : IC_PHONE), ImVec2(cx, y + tsz * 0.5f), IS_STAGE, Cu(g_pal.outl));   // neutral: the chip carries the status colour
