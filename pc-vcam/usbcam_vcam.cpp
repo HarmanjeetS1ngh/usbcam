@@ -506,7 +506,10 @@ static void session() {
         d.p->data = buf.data(); d.p->size = (int)len; d.p->pts = pts; d.p->dts = pts;
         if (avcodec_send_packet(d.c, d.p) < 0) continue;
         if (h[12] & 2) continue;
+        u_long pend = 0; ioctlsocket(vid, FIONREAD, &pend);
+        const bool behind = pend > (u_long)len * 2 + 4096;   // more than ~2 frames already waiting: catch up, show only the newest
         while (avcodec_receive_frame(d.c, d.f) == 0) {
+            if (behind) { t0 = now_us(); continue; }          // still decoded (needed for the next frames), but no copy/scale/write
             AVFrame* out = d.f;
             if (d.f->format == AV_PIX_FMT_D3D11) {
                 av_frame_unref(d.sw);

@@ -301,9 +301,9 @@ static void CardBegin(const char* id) {
     if (ch > 0.0f && IsLight()) {   // light mode: soft drop shadow, no outline
         ImVec2 p = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x;
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        for (int k = 4; k >= 1; k--) {   // tight SaaS-style shadow: y-offset 4, no x-offset, small blur/spread
-            float e = S(1.0f) * (float)k;
-            dl->AddRectFilled(ImVec2(p.x - e * 0.5f, p.y + S(4) - e * 0.5f), ImVec2(p.x + w + e * 0.5f, p.y + S(4) + ch + e * 0.5f), Cu(ImVec4(0, 0, 0, 0.016f)), S(16) + e * 0.5f);
+        for (int k = 6; k >= 1; k--) {   // soft SaaS-style shadow: y-offset 4, no x-offset, gentle blur
+            float e = S(1.6f) * (float)k;
+            dl->AddRectFilled(ImVec2(p.x - e, p.y + S(4) - e), ImVec2(p.x + w + e, p.y + S(4) + ch + e), Cu(ImVec4(0, 0, 0, 0.010f)), S(16) + e);
         }
     }
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, S(16));
