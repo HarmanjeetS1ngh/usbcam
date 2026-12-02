@@ -152,7 +152,7 @@ static void parse_caps(GuiState& g) {
             snprintf(wh, sizeof wh, "%d\xC3\x97%d", gm.w, gm.h);   // x sign (UTF-8); MUL is defined further down
             std::string nm = x.str("label");
             (void)nm;   // always the plain resolution, never a named one like 1080p in front
-            snprintf(lb, sizeof lb, "%s%s", wh, gm.note == "cropped" ? "  (zoomed in)" : gm.note == "unverified" ? "  (untested)" : "");
+            snprintf(lb, sizeof lb, "%s%s", wh, gm.note == "cropped" ? "  (zoomed in)" : "");
             gm.label = lb;
             if (const JV* f = x.get("fps")) for (const JV& q : f->a) gm.fps.push_back((int)q.n);
             if (gm.fps.empty()) gm.fps.push_back(30);
@@ -989,9 +989,6 @@ static void gui_loop() {
 
         SdlCol(ren, g_pal.surf);
         SDL_RenderClear(ren);
-        SdlCol(ren, g_pal.stage);
-        SDL_Rect stg = { (int)sx0, (int)sy0, (int)(sx1 - sx0), (int)(sy1 - sy0) };
-        SDL_RenderFillRect(ren, &stg);
         bool vid = false;
         SDL_Rect dst = { 0, 0, 0, 0 };
         if (pv && tex && live) {
@@ -1029,10 +1026,9 @@ static void gui_loop() {
         ImDrawList* bg = ImGui::GetBackgroundDrawList();
 
         // preview stage: rounded corners for the stage and for the picture; state text when nothing is live
-        RoundOut(bg, ImVec2(sx0, sy0), ImVec2(sx1, sy1), 16 * sc, 24 * sc, Cu(g_pal.surf));
         if (vid) {   // round the picture's corners; the stroke is clipped to the stage so it never paints outside it
             bg->PushClipRect(ImVec2(sx0, sy0), ImVec2(sx1, sy1), true);
-            RoundOut(bg, ImVec2((float)dst.x, (float)dst.y), ImVec2((float)(dst.x + dst.w), (float)(dst.y + dst.h)), 10 * sc, 14 * sc, Cu(g_pal.stage));
+            RoundOut(bg, ImVec2((float)dst.x, (float)dst.y), ImVec2((float)(dst.x + dst.w), (float)(dst.y + dst.h)), 10 * sc, 14 * sc, Cu(g_pal.surf));
             bg->PopClipRect();
         }
         if (!live || !pv) {
@@ -1062,10 +1058,10 @@ static void gui_loop() {
         // ----- app bar: logo, name, status chip, theme button -----
         {
             ImGui::SetNextWindowPos(ImVec2(0, 0));
-            ImGui::SetNextWindowSize(ImVec2((float)ww, barH));
+            ImGui::SetNextWindowSize(ImVec2((float)ww, (float)wh));   // one window holds the bar and the panel (flattened child) so Tab follows one order
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
             ImGui::Begin("##bar", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                                           ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus);
             ImGui::PopStyleVar();
             ImDrawList* dl = ImGui::GetWindowDrawList();
             float cy = barH * 0.5f, lx = mg;
@@ -1086,18 +1082,9 @@ static void gui_loop() {
                 return pr && en;
             };
             ImVec2 bp((float)ww - mg - bs, cy - bs * 0.5f);
-            if (tbtn("##theme", bp, true, gs.s.light ? "Switch to dark theme" : "Switch to light theme", "", true)) {
-                gs.s.light = !gs.s.light;
-                g_pal = gs.s.light ? pal_light() : pal_dark();
-                apply_theme(g_pal);
-                settings_save(gs.s);
-            }
             ImVec2 bpl(bp.x - bs - 8 * sc, bp.y), bmi(bpl.x - bs - 8 * sc, bp.y);
-            if (tbtn("##tplus", bpl, gs.s.tsz < 3, "Larger text", "A+", false)) gs.s.tsz++;
-            if (tbtn("##tminus", bmi, gs.s.tsz > 0, "Smaller text", "A-", false)) gs.s.tsz--;
-
-            // updates: refresh icon (spins while checking); turns into a filled download button when a newer build is waiting
             ImVec2 bup(bmi.x - bs - 8 * sc, bp.y);
+            // updates: refresh icon (spins while checking); turns into a filled download button when a newer build is waiting (tab order: update, A-, A+, theme)
             {
                 int ust = g_up.st.load();
                 bool uav = ust == UP_AVAIL, ubusy = ust == UP_CHECKING || ust == UP_DOWNLOADING || ust == UP_APPLYING;
@@ -1122,6 +1109,15 @@ static void gui_loop() {
                 if (upr && !ubusy) { if (uav) g_up.open_req = true; else up_check_async(true); }
             }
 
+            if (tbtn("##tminus", bmi, gs.s.tsz > 0, "Smaller text", "A-", false)) gs.s.tsz--;
+            if (tbtn("##tplus", bpl, gs.s.tsz < 3, "Larger text", "A+", false)) gs.s.tsz++;
+            if (tbtn("##theme", bp, true, gs.s.light ? "Switch to dark theme" : "Switch to light theme", "", true)) {
+                gs.s.light = !gs.s.light;
+                g_pal = gs.s.light ? pal_light() : pal_dark();
+                apply_theme(g_pal);
+                settings_save(gs.s);
+            }
+
             // status chip, left of the theme button
             ImVec4 cbg = g_pal.card, cfg = g_pal.onSurf, cdot = g_pal.outl;   // neutral outlined pill, only the dot carries the status colour
             if (kind == 1) { cdot = g_pal.ok; cdot.w = 0.55f + 0.45f * (0.5f + 0.5f * sinf((float)ImGui::GetTime() * 4.0f)); }
@@ -1132,15 +1128,13 @@ static void gui_loop() {
             std::string ct = title;
             if (cw > room && ct.size() > 14) ct = ct.substr(0, 12) + "...";
             ChipAt(dl, lx + ChipWidth(ct.c_str()), cy, ct.c_str(), cbg, cfg, cdot);
-            ImGui::End();
-        }
+        }   // the bar window stays open: the panel below is its child
 
         // ----- control panel (right), scrolls if the window is short -----
-        ImGui::SetNextWindowPos(ImVec2((float)ww - panelW, barH));
-        ImGui::SetNextWindowSize(ImVec2(panelW, sy1 - barH));
+        ImGui::SetCursorScreenPos(ImVec2((float)ww - panelW, barH));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(mg, 0));
-        ImGui::Begin("##panel", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::BeginChild("##panel", ImVec2(panelW, sy1 - barH), ImGuiChildFlags_NavFlattened | ImGuiChildFlags_AlwaysUseWindowPadding,
+                          ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
         ImGui::PopStyleVar();
         {   // eased mouse-wheel scrolling (the panel's own wheel handling is off)
             static float stgt = 0.0f, slast = 0.0f;
@@ -1319,7 +1313,8 @@ static void gui_loop() {
             if (ba > 0.01f) fd->AddRectFilledMultiColor(ImVec2(wp.x, wp.y + wh2 - fh), ImVec2(wp.x + fw, wp.y + wh2), Cu(z), Cu(z), Cu(ob), Cu(ob));
         }
         ImGui::PopStyleVar();
-        ImGui::End();
+        ImGui::EndChild();
+        ImGui::End();   // ##bar (root of bar + panel)
 
         up_dialog((float)ww, (float)wh);
         { std::string m; if (up_take_toast(m)) { snack = m; snack_t0 = ImGui::GetTime(); } }
