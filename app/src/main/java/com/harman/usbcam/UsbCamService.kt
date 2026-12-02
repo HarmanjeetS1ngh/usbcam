@@ -122,7 +122,8 @@ class UsbCamService : Service() {
                 sw = intent.getIntExtra("sw", 0), sh = intent.getIntExtra("sh", 0),
                 usemtx = intent.getBooleanExtra("usemtx", false),
                 hdr = intent.getBooleanExtra("hdr", false),
-                ll = intent.getIntExtra("ll", Prefs(this).ll)
+                ll = intent.getIntExtra("ll", Prefs(this).ll),
+                x = (intent.getStringExtra("x") ?: "").split(',').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
             )
             synchronized(lock) { startStream(cfg) }
         }

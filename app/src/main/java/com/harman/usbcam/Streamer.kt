@@ -42,7 +42,8 @@ class Streamer(private val ctx: Context, private val onStatus: (String) -> Unit)
 
     class Config(var w: Int, var h: Int, var fps: Int, val bitrate: Int, val port: Int, val facing: Int, val cam: String? = null, val zoom: Float = 0f,
                  val gl: Boolean = false, val tpl: Int = 0, val nostab: Boolean = false, val sw: Int = 0, val sh: Int = 0, val usemtx: Boolean = false,
-                 val hdr: Boolean = false, val ll: Int = 1)
+                 val hdr: Boolean = false, val ll: Int = 1,
+                 val x: Map<String, String> = emptyMap())   // experiment switches from `am start --es x key=val,key=val` (see applyX / buildFmt)
 
     /** Pooled frame buffer: [HDR bytes reserved for the wire header][payload]. Reused, so no per-frame allocation. */
     private class Pkt(var buf: ByteArray) { var len = 0; var pts = 0L; var key = false; var tq = 0L }
@@ -106,31 +107,32 @@ class Streamer(private val ctx: Context, private val onStatus: (String) -> Unit)
         val note = snap(mgr, target, cfg) + pickFps(mgr, target.first, cfg)
         activeId = target.second ?: target.first
         info = "cam ${target.second ?: target.first} ${cfg.w}x${cfg.h}@${cfg.fps}$note"
-        log("START $info bitrate=${cfg.bitrate} requestedCam=${cfg.cam} logicalId=${target.first} physicalId=${target.second} aeRange=$aeRange zoom=${cfg.zoom}")
+        log("START x=${cfg.x} $info bitrate=${cfg.bitrate} requestedCam=${cfg.cam} logicalId=${target.first} physicalId=${target.second} aeRange=$aeRange zoom=${cfg.zoom}")
 
-        fun buildFmt(ll: Int) = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, cfg.w, cfg.h).apply {
+        val mime = if (cfg.x["enc"] == "hevc") MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC   // hevc only for latency experiments (the PC decoder expects AVC)
+        fun buildFmt(ll: Int) = MediaFormat.createVideoFormat(mime, cfg.w, cfg.h).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, cfg.bitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, cfg.fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-            setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
-            setInteger(MediaFormat.KEY_PRIORITY, 0) // realtime
-            if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LATENCY, 1)
+            setInteger(MediaFormat.KEY_BITRATE_MODE, when (cfg.x["brmode"]) { "vbr" -> MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR; "cq" -> MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CQ; else -> MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR })
+            setInteger(MediaFormat.KEY_PRIORITY, cfg.x["prio"]?.toIntOrNull() ?: 0) // 0 = realtime
+            if (Build.VERSION.SDK_INT >= 30) { val lt = cfg.x["lat"]?.toIntOrNull() ?: 1; if (lt >= 0) setInteger(MediaFormat.KEY_LATENCY, lt) }
             setInteger("prepend-sps-pps-to-idr-frames", 1)
             if (ll >= 1) {  // low-latency tuning (cfg.ll = 0 turns it off for A/B tests)
                 if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
-                setInteger(MediaFormat.KEY_OPERATING_RATE, cfg.fps)
+                (cfg.x["op"]?.toIntOrNull() ?: cfg.fps).let { if (it > 0) setInteger(MediaFormat.KEY_OPERATING_RATE, it) }
                 setInteger("vendor.qti-ext-enc-low-latency.enable", 1)   // Qualcomm (ignored elsewhere)
                 setInteger("vendor.rtc-ext-enc-low-latency.enable", 1)   // Exynos (ignored elsewhere)
             }
         }
-        var c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        var c = MediaCodec.createEncoderByType(mime)
         var llUsed = cfg.ll
         try { c.configure(buildFmt(cfg.ll), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE) }
         catch (e: Exception) {
             log("configure with low-latency options failed (${e.message}), retrying plain")
             try { c.release() } catch (_: Exception) {}
-            c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            c = MediaCodec.createEncoderByType(mime)
             llUsed = 0
             c.configure(buildFmt(0), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         }
@@ -440,6 +442,19 @@ class Streamer(private val ctx: Context, private val onStatus: (String) -> Unit)
         }
     }
 
+    /** Experiment overrides (am start --es x nr=0,zsl=0,...): nr/edge = ISP mode, zsl 0/1, stab = video stabilisation mode, intent = capture intent, ois 0/1. */
+    private fun applyX(b: CaptureRequest.Builder, cfg: Config) {
+        val x = cfg.x; if (x.isEmpty()) return
+        try {
+            x["nr"]?.toIntOrNull()?.let { b.set(CaptureRequest.NOISE_REDUCTION_MODE, it) }
+            x["edge"]?.toIntOrNull()?.let { b.set(CaptureRequest.EDGE_MODE, it) }
+            x["zsl"]?.toIntOrNull()?.let { b.set(CaptureRequest.CONTROL_ENABLE_ZSL, it == 1) }
+            x["stab"]?.toIntOrNull()?.let { b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, it) }
+            x["intent"]?.toIntOrNull()?.let { b.set(CaptureRequest.CONTROL_CAPTURE_INTENT, it) }
+            x["ois"]?.toIntOrNull()?.let { b.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, it) }
+        } catch (e: Exception) { log("applyX: ${e.message}") }
+    }
+
     // ---- latency governor ----
     // When the phone cannot process the requested fps (seen on Realme 7 at 4K: encoder ~29.4 fps for a 30 fps camera), frames queue up between
     // camera and encoder and camToEnc climbs by ~25 ms every second until the queue is full (~0.9 s). Detect that and lower the camera fps in
@@ -488,7 +503,8 @@ class Streamer(private val ctx: Context, private val onStatus: (String) -> Unit)
                     set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
                 if (cfg.zoom > 0f && Build.VERSION.SDK_INT >= 30) set(CaptureRequest.CONTROL_ZOOM_RATIO, cfg.zoom)
                 set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
-                if (cfg.ll >= 1) fastIsp(this, camChars)  // less ISP work per frame, only modes the camera lists
+                if (cfg.ll >= 1 && cfg.x["isp"] != "0") fastIsp(this, camChars)  // less ISP work per frame, only modes the camera lists
+                applyX(this, cfg)
                 ctl?.let { applyCtl(this, it, cfg.fps) }
             }.build()
         } catch (e: Exception) { log("buildReq: ${e.message}"); return null }
