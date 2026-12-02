@@ -212,8 +212,8 @@ static ImU32 Cu(const ImVec4& c) { return ImGui::GetColorU32(c); }   // also app
 
 static Pal pal_dark() {
     Pal p;
-    p.surf = Hx(0x111318); p.card = Hx(0x1C1E24); p.high = Hx(0x2B2E36); p.pop = Hx(0x262930); p.stage = Hx(0x0B0C10);
-    p.onSurf = Hx(0xECEAF2); p.onVar = Hx(0xCFCEDA); p.outl = Hx(0x8E90A0); p.outV = Hx(0x363944);
+    p.surf = Hx(0x121212); p.card = Hx(0x1D1D1D); p.high = Hx(0x2C2C2C); p.pop = Hx(0x272727); p.stage = Hx(0x0A0A0A);
+    p.onSurf = Hx(0xEDEDED); p.onVar = Hx(0xCFCFCF); p.outl = Hx(0x8F8F8F); p.outV = Hx(0x393939);
     p.pri = Hx(0xFF8A3D); p.onPri = Hx(0x3B1700); p.secC = Hx(0x4A2E1C); p.onSecC = Hx(0xFFE3D2);   // brand orange
     p.ok = Hx(0x7FE0A0); p.okC = Hx(0x0F4A2C); p.onOkC = Hx(0xB4F7CB);
     p.warn = Hx(0xFFC36B); p.warnC = Hx(0x57400B); p.onWarnC = Hx(0xFFE2B0);
@@ -222,8 +222,8 @@ static Pal pal_dark() {
 }
 static Pal pal_light() {
     Pal p;
-    p.surf = Hx(0xF6F5FB); p.card = Hx(0xFFFFFF); p.high = Hx(0xE7E7F0); p.pop = Hx(0xFFFFFF); p.stage = Hx(0xE2E3EC);
-    p.onSurf = Hx(0x14151B); p.onVar = Hx(0x3B3D48); p.outl = Hx(0x6B6E7C); p.outV = Hx(0xD3D5E0);
+    p.surf = Hx(0xF4F4F4); p.card = Hx(0xFFFFFF); p.high = Hx(0xE8E8E8); p.pop = Hx(0xFFFFFF); p.stage = Hx(0xE2E2E2);
+    p.onSurf = Hx(0x161616); p.onVar = Hx(0x404040); p.outl = Hx(0x707070); p.outV = Hx(0xD8D8D8);
     p.pri = Hx(0xC24A00); p.onPri = Hx(0xFFFFFF); p.secC = Hx(0xFFDCC8); p.onSecC = Hx(0x3A1400);   // brand orange (darker tone for contrast on light)
     p.ok = Hx(0x146B3A); p.okC = Hx(0xC3F2D3); p.onOkC = Hx(0x00210E);
     p.warn = Hx(0x7A4600); p.warnC = Hx(0xFFE2B8); p.onWarnC = Hx(0x2A1400);
@@ -487,6 +487,8 @@ static void ChipAt(ImDrawList* dl, float xr, float cy, const char* t, const ImVe
     float w = px + r * 2.0f + 8.0f * sc + ts.x + px;
     float x = xr - w, y = cy - h * 0.5f;
     dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), Cu(bg), h * 0.5f);
+    dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), Cu(g_pal.outV), h * 0.5f, 0, 1.5f * sc);
+    { ImVec4 hc = dot; hc.w = 0.22f; dl->AddCircleFilled(ImVec2(x + px + r, cy), r * 1.9f, Cu(hc), 24); }
     dl->AddCircleFilled(ImVec2(x + px + r, cy), r, Cu(dot), 16);
     DText(dl, f_label, ImVec2(x + px + r * 2.0f + 8.0f * sc, y + (h - ts.y) * 0.5f), Cu(fg), t);
 }
@@ -738,17 +740,20 @@ static void build_ui(float sc) {
     char md[MAX_PATH]; DWORD mn = GetModuleFileNameA(nullptr, md, MAX_PATH);
     std::string edir = mn ? std::string(md, mn) : std::string();
     { size_t k = edir.find_last_of("\\/"); edir = k == std::string::npos ? std::string() : edir.substr(0, k + 1); }
-    std::string reg = edir + "fonts\\Sora-Regular.ttf", semi = edir + "fonts\\Sora-SemiBold.ttf";
-    float fz = 0.95f;   // Sora runs wider than Segoe UI, so the big sizes are trimmed a little
-    if (GetFileAttributesA(reg.c_str()) == INVALID_FILE_ATTRIBUTES) { fz = 1.0f; reg = fdir + "segoeui.ttf"; semi = fdir + "seguisb.ttf"; }   // Sora missing: Segoe UI
-    if (GetFileAttributesA(reg.c_str()) != INVALID_FILE_ATTRIBUTES) {
-        if (GetFileAttributesA(semi.c_str()) == INVALID_FILE_ATTRIBUTES) semi = reg;
+    auto has = [](const std::string& p) { return GetFileAttributesA(p.c_str()) != INVALID_FILE_ATTRIBUTES; };
+    std::string sreg = edir + "fonts\\Sora-Regular.ttf", ssemi = edir + "fonts\\Sora-SemiBold.ttf", inter = edir + "fonts\\Inter-Regular.ttf";
+    std::string head, body; float hz = 0.95f, bz = 1.0f;   // Sora runs wide, so its sizes are trimmed a little
+    if (has(ssemi)) head = ssemi; else if (has(sreg)) head = sreg;
+    if (has(inter)) body = inter; else if (has(sreg)) { body = sreg; bz = 0.95f; }
+    if (head.empty()) { head = fdir + "seguisb.ttf"; hz = 1.0f; if (!has(head)) head = fdir + "segoeui.ttf"; }   // fonts missing: Segoe UI
+    if (body.empty()) { body = fdir + "segoeui.ttf"; bz = 1.0f; }
+    if (has(head) && has(body)) {
         ImFontConfig fc; fc.OversampleH = 2; fc.OversampleV = 2;   // smooth, even strokes
-        f_body = io.Fonts->AddFontFromFileTTF(reg.c_str(), 18.0f * fz * sc, &fc);     // body (default font)
-        f_small = io.Fonts->AddFontFromFileTTF(reg.c_str(), 16.0f * sc, &fc);         // supporting text (never smaller than 16)
-        f_label = io.Fonts->AddFontFromFileTTF(semi.c_str(), 17.0f * fz * sc, &fc);   // buttons, chips, field labels
-        f_title = io.Fonts->AddFontFromFileTTF(semi.c_str(), 22.0f * fz * sc, &fc);   // card titles
-        f_head = io.Fonts->AddFontFromFileTTF(semi.c_str(), 26.0f * fz * sc, &fc);    // app name / empty-state headline
+        f_body = io.Fonts->AddFontFromFileTTF(body.c_str(), 18.0f * bz * sc, &fc);    // body (Inter)
+        f_small = io.Fonts->AddFontFromFileTTF(body.c_str(), 16.0f * sc, &fc);        // supporting text (never smaller than 16)
+        f_label = io.Fonts->AddFontFromFileTTF(head.c_str(), 17.0f * hz * sc, &fc);   // buttons, chips, field labels (Sora)
+        f_title = io.Fonts->AddFontFromFileTTF(head.c_str(), 22.0f * hz * sc, &fc);   // card titles (Sora)
+        f_head = io.Fonts->AddFontFromFileTTF(head.c_str(), 26.0f * hz * sc, &fc);    // app name / empty-state headline (Sora)
     } else io.FontGlobalScale = sc * 1.2f;
     ImGuiStyle& st = ImGui::GetStyle();
     st = ImGuiStyle();
@@ -995,10 +1000,10 @@ static void gui_loop() {
             }
 
             // status chip, left of the theme button
-            ImVec4 cbg = g_pal.high, cfg = g_pal.onSurf, cdot = g_pal.outl;
-            if (kind == 1) { cbg = g_pal.okC; cfg = g_pal.onOkC; cdot = g_pal.ok; cdot.w = 0.55f + 0.45f * (0.5f + 0.5f * sinf((float)ImGui::GetTime() * 4.0f)); }
-            else if (kind == 2) { cbg = g_pal.warnC; cfg = g_pal.onWarnC; cdot = g_pal.warn; }
-            else if (kind == 3) { cbg = g_pal.errC; cfg = g_pal.onErrC; cdot = g_pal.err; }
+            ImVec4 cbg = g_pal.card, cfg = g_pal.onSurf, cdot = g_pal.outl;   // neutral outlined pill, only the dot carries the status colour
+            if (kind == 1) { cdot = g_pal.ok; cdot.w = 0.55f + 0.45f * (0.5f + 0.5f * sinf((float)ImGui::GetTime() * 4.0f)); }
+            else if (kind == 2) cdot = g_pal.warn;
+            else if (kind == 3) cdot = g_pal.err;
             float cw = ChipWidth(title.c_str());
             float room = bup.x - 12 * sc - lx;
             std::string ct = title;
@@ -1173,22 +1178,12 @@ static void gui_loop() {
         { std::string m; if (up_take_toast(m)) { snack = m; snack_t0 = ImGui::GetTime(); } }
         if (!snack.empty() && ImGui::GetTime() - snack_t0 < 4.5) up_snack((sx0 + sx1) * 0.5f, sy1, std::min(520 * sc, sx1 - sx0 - 64 * sc), snack, ImGui::GetTime() - snack_t0, 4.5);
 
-        // ----- status bar: hint on the left, what the phone is really sending on the right -----
+        // ----- status bar: hint on the left -----
         {
             const char* hint = "Minimise to keep the camera running. Closing this window turns it off.";
             float ty = (float)wh - statH + (statH - TSize(f_small, hint).y) * 0.5f;
-            std::string snd;
-            if (!actual.empty()) {
-                JV av;
-                if (jparse_all(actual, av) && av.t == 'o' && av.num("w") > 0) {
-                    char sb[96];
-                    snprintf(sb, sizeof sb, "Sending %d" MUL "%d" SEP "%d fps" SEP "%.1f Mbit/s", (int)av.num("w"), (int)av.num("h"), (int)av.num("fps"), av.num("br") / 1e6);
-                    snd = sb;
-                }
-            }
-            float rw = snd.empty() ? 0.0f : TSize(f_small, snd.c_str()).x;
+            float rw = 0.0f;
             float hw = TSize(f_small, hint).x;
-            if (!snd.empty()) DText(bg, f_small, ImVec2((float)ww - mg - rw, ty), Cu(g_pal.onVar), snd.c_str());
             if (mg + hw + 16 * sc < (float)ww - mg - rw) DText(bg, f_small, ImVec2(mg, ty), Cu(g_pal.onVar), hint);
         }
 

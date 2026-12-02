@@ -51,6 +51,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Sora semibold failed' }
           Set-Content out/fonts/README.txt "Sora typeface, SIL Open Font License 1.1 - https://github.com/sora-xor/sora-font"
           Get-ChildItem out/fonts
+      - name: Add Inter font (SIL OFL) next to the app
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out/fonts -Force | Out-Null
+          Invoke-WebRequest "https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf" -OutFile inter-vf.ttf
+          python -m pip install --quiet fonttools
+          python -m fontTools.varLib.instancer inter-vf.ttf wght=400 opsz=14 -o out/fonts/Inter-Regular.ttf
+          if ($LASTEXITCODE -ne 0) { throw 'Inter regular failed' }
+          Add-Content out/fonts/README.txt "Inter typeface, SIL Open Font License 1.1 - https://github.com/rsms/inter"
+          Get-ChildItem out/fonts
       - uses: actions/upload-artifact@v4
         with:
           name: usbcam-vcam
