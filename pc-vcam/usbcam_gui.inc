@@ -301,9 +301,9 @@ static void CardBegin(const char* id) {
     if (ch > 0.0f && IsLight()) {   // light mode: soft drop shadow, no outline
         ImVec2 p = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x;
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        for (int k = 8; k >= 1; k--) {
-            float e = S(1.5f) * (float)k;
-            dl->AddRectFilled(ImVec2(p.x - e, p.y + S(4) - e), ImVec2(p.x + w + e, p.y + S(4) + ch + e), Cu(ImVec4(0, 0, 0, 0.011f)), S(16) + e);
+        for (int k = 4; k >= 1; k--) {   // tight SaaS-style shadow: y-offset 4, no x-offset, small blur/spread
+            float e = S(1.0f) * (float)k;
+            dl->AddRectFilled(ImVec2(p.x - e * 0.5f, p.y + S(4) - e * 0.5f), ImVec2(p.x + w + e * 0.5f, p.y + S(4) + ch + e * 0.5f), Cu(ImVec4(0, 0, 0, 0.016f)), S(16) + e * 0.5f);
         }
     }
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, S(16));
@@ -541,8 +541,8 @@ static int Segmented(const char* id, const char* const* lab, int n, int sel) {
     ImGuiID key = ImGui::GetID(id);
     float& ai = *ImGui::GetStateStorage()->GetFloatRef(key ^ 0xA11u, (float)sel);
     ai += ((float)sel - ai) * std::min(1.0f, ImGui::GetIO().DeltaTime * 14.0f);   // indicator slides between segments
-    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Cu(Mix(g_pal.card, g_pal.onSurf, 0.06f)), h * 0.5f);
-    dl->AddRect(p, ImVec2(p.x + w, p.y + h), Cu(g_pal.outV), h * 0.5f, 0, 1.0f * sc);
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Cu(Mix(g_pal.card, g_pal.onSurf, 0.06f)), S(10));
+    dl->AddRect(p, ImVec2(p.x + w, p.y + h), Cu(g_pal.outV), S(10), 0, 1.0f * sc);
     const float ih = h - pad * 2.0f;
     ImGui::PushID(id);
     for (int i = 0; i < n; i++) {
@@ -552,15 +552,15 @@ static int Segmented(const char* id, const char* const* lab, int n, int sel) {
         bool pr = ImGui::InvisibleButton("##seg", ImVec2(sw, ih));
         bool hov = ImGui::IsItemHovered();
         float hv = Anim(ImGui::GetItemID() ^ 0x66u, (hov && i != sel) ? 1.0f : 0.0f, 16.0f);
-        FocusRing(dl, a, b, ih * 0.5f);
+        FocusRing(dl, a, b, S(7));
         ImGui::PopID();
         if (pr) res = i;
         if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-        if (hv > 0.01f) dl->AddRectFilled(a, b, Cu(Mix(g_pal.card, g_pal.onSurf, 0.07f * hv + 0.06f)), ih * 0.5f);
+        if (hv > 0.01f) dl->AddRectFilled(a, b, Cu(Mix(g_pal.card, g_pal.onSurf, 0.07f * hv + 0.06f)), S(7));
     }
     ImGui::PopID();
     float ix = p.x + pad + sw * ai;
-    dl->AddRectFilled(ImVec2(ix, p.y + pad), ImVec2(ix + sw, p.y + pad + ih), Cu(g_pal.pri), ih * 0.5f);   // rounded-rectangle pill indicator
+    dl->AddRectFilled(ImVec2(ix, p.y + pad), ImVec2(ix + sw, p.y + pad + ih), Cu(g_pal.pri), S(7));   // rounded-rectangle pill indicator
     for (int i = 0; i < n; i++) {
         float ov = std::max(0.0f, 1.0f - fabsf(ai - (float)i));
         ImVec2 ts = TSize(f_label, lab[i]);
