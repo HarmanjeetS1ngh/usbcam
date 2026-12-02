@@ -214,7 +214,7 @@ static Pal pal_dark() {
     Pal p;
     p.surf = Hx(0x121212); p.card = Hx(0x1D1D1D); p.high = Hx(0x2C2C2C); p.pop = Hx(0x272727); p.stage = Hx(0x0A0A0A);
     p.onSurf = Hx(0xEDEDED); p.onVar = Hx(0xCFCFCF); p.outl = Hx(0x8F8F8F); p.outV = Hx(0x393939);
-    p.pri = Hx(0xFF8A3D); p.onPri = Hx(0x3B1700); p.secC = Hx(0x4A2E1C); p.onSecC = Hx(0xFFE3D2);   // brand orange
+    p.pri = Hx(0xC6613F); p.onPri = Hx(0x2A0E00); p.secC = Hx(0x4A2E1C); p.onSecC = Hx(0xFFE3D2);   // brand orange
     p.ok = Hx(0x7FE0A0); p.okC = Hx(0x0F4A2C); p.onOkC = Hx(0xB4F7CB);
     p.warn = Hx(0xFFC36B); p.warnC = Hx(0x57400B); p.onWarnC = Hx(0xFFE2B0);
     p.err = Hx(0xFFB4AB); p.errC = Hx(0x8C0A12); p.onErrC = Hx(0xFFE1DD);
@@ -956,24 +956,26 @@ static void gui_loop() {
         const float sx0 = mg, sy0 = barH, sx1 = (float)ww - panelW, sy1 = (float)wh - statH;
         bool live = have_frame && (now_us() - g_prev_us.load()) < 1500000;
 
-        SdlCol(ren, g_pal.surf);
-        SDL_RenderClear(ren);
-        SdlCol(ren, g_pal.stage);
-        SDL_Rect stg = { (int)sx0, (int)sy0, (int)(sx1 - sx0), (int)(sy1 - sy0) };
-        SDL_RenderFillRect(ren, &stg);
+        // the stage hugs the picture (full width, top-aligned with the control cards) so there are no empty bars above or below it
         bool vid = false;
         SDL_Rect dst = { 0, 0, 0, 0 };
-        if (pv && tex && live) {
-            float aw = sx1 - sx0 - 2 * pad, ah = sy1 - sy0 - 2 * pad;
+        float stx0 = sx0, sty0 = sy0, stx1 = sx1, sty1 = sy1;
+        if (pv && tex && live && tw > 0 && th > 0) {
+            float aw = sx1 - sx0, ah = sy1 - sy0;
             float s = std::min(aw / (float)tw, ah / (float)th);
             if (s > 0) {
                 int dw = (int)(tw * s), dh = (int)(th * s);
-                dst.x = (int)(sx0 + (sx1 - sx0 - dw) * 0.5f); dst.y = (int)(sy0 + (sy1 - sy0 - dh) * 0.5f); dst.w = dw; dst.h = dh;
-                SDL_SetTextureColorMod(tex, 255, 255, 255);
-                SDL_RenderCopyEx(ren, tex, nullptr, &dst, 0, nullptr, g_mirror.load() ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+                dst.x = (int)(sx0 + (aw - dw) * 0.5f); dst.y = (int)sy0; dst.w = dw; dst.h = dh;
+                stx0 = (float)dst.x; sty0 = (float)dst.y; stx1 = (float)(dst.x + dw); sty1 = (float)(dst.y + dh);
                 vid = true;
             }
         }
+        SdlCol(ren, g_pal.surf);
+        SDL_RenderClear(ren);
+        SdlCol(ren, g_pal.stage);
+        SDL_Rect stg = { (int)stx0, (int)sty0, (int)(stx1 - stx0), (int)(sty1 - sty0) };
+        SDL_RenderFillRect(ren, &stg);
+        if (vid) SDL_RenderCopyEx(ren, tex, nullptr, &dst, 0, nullptr, g_mirror.load() ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 
         // phone info (battery etc.) and the code the phone is really sending
         std::string pst, actual;
@@ -998,12 +1000,7 @@ static void gui_loop() {
         ImDrawList* bg = ImGui::GetBackgroundDrawList();
 
         // preview stage: rounded corners for the stage and for the picture; state text when nothing is live
-        RoundOut(bg, ImVec2(sx0, sy0), ImVec2(sx1, sy1), 16 * sc, 24 * sc, Cu(g_pal.surf));
-        if (vid) {   // round the picture's corners; the stroke is clipped to the stage so it never paints outside it
-            bg->PushClipRect(ImVec2(sx0, sy0), ImVec2(sx1, sy1), true);
-            RoundOut(bg, ImVec2((float)dst.x, (float)dst.y), ImVec2((float)(dst.x + dst.w), (float)(dst.y + dst.h)), 10 * sc, 14 * sc, Cu(g_pal.stage));
-            bg->PopClipRect();
-        }
+        RoundOut(bg, ImVec2(stx0, sty0), ImVec2(stx1, sty1), 16 * sc, 24 * sc, Cu(g_pal.surf));   // round the stage (and the picture with it)
         if (!live || !pv) {
             std::string sub = latch.sub;
             std::string ttl = title;
