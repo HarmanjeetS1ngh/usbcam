@@ -104,10 +104,8 @@
     <string name="bitrate_item">%1$d Mbit/s</string>
     <string name="fast_title">Fastest response</string>
     <string name="fast_support">Asks the phone for the shortest delay.</string>
-    <string name="dyn_title">Use wallpaper colors</string>
-    <string name="dyn_support">Match your phone colors (Android 12 and up).</string>
     <string name="appearance">Appearance</string>
-    <string name="theme_system">System</string>
+    <string name="theme_system">Auto</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="reset_defaults">Reset to recommended settings</string>

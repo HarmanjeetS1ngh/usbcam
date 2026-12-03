@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Main screen: follows system light/dark (and wallpaper colours when the user turns that on) -->
+    <!-- Same look as the desktop app: orange brand, Sora headings/buttons, Inter body. Light / dark / auto only (AppCompat night mode), no wallpaper colours. -->
     <style name="Theme.UsbCam" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/uc_primary</item>
         <item name="colorOnPrimary">@color/uc_onPrimary</item>
@@ -34,11 +34,24 @@
         <item name="colorSurfaceContainer">@color/uc_container</item>
         <item name="colorSurfaceContainerHigh">@color/uc_cHigh</item>
         <item name="colorSurfaceContainerHighest">@color/uc_cHighest</item>
-        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:fontFamily">@font/inter_regular</item>
+        <item name="fontFamily">@font/inter_regular</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.UC.Headline</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.UC.Headline</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.UC.Row</item>
+        <item name="textAppearanceTitleSmall">@style/TextAppearance.UC.Field</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.UC.Label</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.UC.Label</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.UC.Body</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.UC.Small</item>
+        <item name="textAppearanceBodySmall">@style/TextAppearance.UC.Small</item>
+        <item name="materialCardViewStyle">@style/Widget.UC.Card</item>
+        <item name="materialSwitchStyle">@style/Widget.UC.Switch</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.UC.Card</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
     </style>
 
-    <!-- Camera screen: always dark, it sits on top of the live picture -->
     <style name="Theme.UsbCam.Camera" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/dk_primary</item>
         <item name="colorOnPrimary">@color/dk_onPrimary</item>
@@ -72,8 +85,78 @@
         <item name="colorSurfaceContainer">@color/dk_container</item>
         <item name="colorSurfaceContainerHigh">@color/dk_cHigh</item>
         <item name="colorSurfaceContainerHighest">@color/dk_cHighest</item>
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:fontFamily">@font/inter_regular</item>
+        <item name="fontFamily">@font/inter_regular</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.UC.Headline</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.UC.Headline</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.UC.Row</item>
+        <item name="textAppearanceTitleSmall">@style/TextAppearance.UC.Field</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.UC.Label</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.UC.Label</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.UC.Body</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.UC.Small</item>
+        <item name="textAppearanceBodySmall">@style/TextAppearance.UC.Small</item>
+        <item name="materialCardViewStyle">@style/Widget.UC.Card</item>
+        <item name="materialSwitchStyle">@style/Widget.UC.Switch</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.UC.Card</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- type roles: Sora = headings, buttons, chips, segments; Inter = reading text, values, field labels -->
+    <style name="TextAppearance.UC.Headline" parent="TextAppearance.Material3.HeadlineSmall"><item name="android:fontFamily">@font/sora_semibold</item><item name="fontFamily">@font/sora_semibold</item><item name="android:textSize">20sp</item></style>
+    <style name="TextAppearance.UC.CardTitle" parent="TextAppearance.Material3.TitleMedium"><item name="android:fontFamily">@font/sora_semibold</item><item name="fontFamily">@font/sora_semibold</item><item name="android:textSize">17sp</item></style>
+    <style name="TextAppearance.UC.Label" parent="TextAppearance.Material3.LabelLarge"><item name="android:fontFamily">@font/sora_semibold</item><item name="fontFamily">@font/sora_semibold</item><item name="android:textSize">14sp</item></style>
+    <style name="TextAppearance.UC.Row" parent="TextAppearance.Material3.TitleMedium"><item name="android:fontFamily">@font/inter_regular</item><item name="fontFamily">@font/inter_regular</item><item name="android:textSize">16sp</item></style>
+    <style name="TextAppearance.UC.Field" parent="TextAppearance.Material3.TitleSmall"><item name="android:fontFamily">@font/inter_medium</item><item name="fontFamily">@font/inter_medium</item><item name="android:textSize">14sp</item></style>
+    <style name="TextAppearance.UC.Body" parent="TextAppearance.Material3.BodyLarge"><item name="android:fontFamily">@font/inter_regular</item><item name="fontFamily">@font/inter_regular</item><item name="android:textSize">16sp</item></style>
+    <style name="TextAppearance.UC.Small" parent="TextAppearance.Material3.BodyMedium"><item name="android:fontFamily">@font/inter_regular</item><item name="fontFamily">@font/inter_regular</item><item name="android:textSize">14sp</item></style>
+
+    <style name="ShapeAppearance.UC.Card" parent=""><item name="cornerFamily">rounded</item><item name="cornerSize">16dp</item></style>
+    <style name="ShapeAppearance.UC.Pill" parent=""><item name="cornerFamily">rounded</item><item name="cornerSize">50%</item></style>
+
+    <!-- card: 16dp radius; dark = 1dp outline, light = soft shadow (as on the desktop) -->
+    <style name="Widget.UC.Card" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainerLow</item>
+        <item name="cardElevation">@dimen/uc_card_elev</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
+        <item name="strokeWidth">@dimen/uc_card_stroke</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.UC.Card</item>
+    </style>
+
+    <!-- switch: 52x30 rounded track, rounded-square thumb that grows when on -->
+    <style name="Widget.UC.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="android:thumb">@drawable/uc_switch_thumb</item>
+        <item name="track">@drawable/uc_switch_track</item>
+        <item name="thumbTint">@null</item>
+        <item name="trackTint">@null</item>
+        <item name="thumbIcon">@null</item>
+        <item name="trackDecoration">@null</item>
+    </style>
+
+    <!-- segmented selector: selected = brand-orange pill, others outlined -->
+    <style name="Widget.UC.Segment" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="backgroundTint">@color/seg_bg</item>
+        <item name="android:textColor">@color/seg_text</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cornerRadius">10dp</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:textAppearance">?attr/textAppearanceLabelLarge</item>
+    </style>
+
+    <!-- drop-down field: 12dp radius, 44dp high, outline turns brand-orange when open -->
+    <style name="Widget.UC.Dropdown" parent="Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu">
+        <item name="hintEnabled">false</item>
+        <item name="boxBackgroundColor">@color/uc_field</item>
+        <item name="boxStrokeColor">@color/uc_dd_stroke</item>
+        <item name="boxStrokeWidth">1.5dp</item>
+        <item name="boxStrokeWidthFocused">1.5dp</item>
+        <item name="boxCornerRadiusTopStart">12dp</item>
+        <item name="boxCornerRadiusTopEnd">12dp</item>
+        <item name="boxCornerRadiusBottomStart">12dp</item>
+        <item name="boxCornerRadiusBottomEnd">12dp</item>
+        <item name="endIconTint">?attr/colorOnSurfaceVariant</item>
     </style>
 </resources>

@@ -16,5 +16,5 @@
     </androidx.core.widget.NestedScrollView>
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton android:id="@+id/fab_preview"
         android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end"
-        android:layout_margin="@dimen/space_16" android:text="@string/open_preview" app:icon="@drawable/ic_videocam" />
+        android:layout_margin="@dimen/space_16" app:backgroundTint="?attr/colorPrimary" app:iconTint="?attr/colorOnPrimary" android:textColor="?attr/colorOnPrimary" app:shapeAppearanceOverlay="@style/ShapeAppearance.UC.Pill" android:text="@string/open_preview" app:icon="@drawable/ic_videocam" />
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

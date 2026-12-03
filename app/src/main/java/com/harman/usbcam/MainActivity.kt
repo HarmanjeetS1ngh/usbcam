@@ -30,7 +30,6 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
-import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
@@ -53,11 +52,27 @@ class MainActivity : AppCompatActivity() {
     private class CamEntry(val id: String, val label: String, val modes: JSONArray)
 
     /** Drop-down adapter that always shows every item (the default one filters by the text in the field). */
-    private class AllItemsAdapter(ctx: android.content.Context, private val src: List<String>) :
+    private class AllItemsAdapter(ctx: android.content.Context, private val src: List<String>, private val sel: Int) :
         ArrayAdapter<String>(ctx, R.layout.item_dropdown, src) {
         override fun getFilter(): Filter = object : Filter() {
             override fun performFiltering(c: CharSequence?): FilterResults = FilterResults().apply { values = src; count = src.size }
             override fun publishResults(c: CharSequence?, r: FilterResults?) { notifyDataSetChanged() }
+        }
+        // selected item: brand-orange tint + check mark (same as the desktop drop-down)
+        override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+            val v = super.getView(position, convertView, parent) as TextView
+            val d = context.resources.displayMetrics.density
+            val pri = MaterialColors.getColor(v, MR.attr.colorPrimary)
+            if (position == sel) {
+                val shape = GradientDrawable().apply { setColor(ColorUtils.blendARGB(context.getColor(R.color.uc_pop), pri, 0.14f)); cornerRadius = 9f * d }
+                v.background = android.graphics.drawable.InsetDrawable(shape, (6 * d).toInt(), (1 * d).toInt(), (6 * d).toInt(), (1 * d).toInt())
+                v.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_check, 0)
+                v.compoundDrawableTintList = ColorStateList.valueOf(pri)
+            } else {
+                v.background = null
+                v.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
+            }
+            return v
         }
     }
 
@@ -101,7 +116,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var chipUntested: Chip
     private lateinit var swGuard: MaterialSwitch
     private lateinit var swLl: MaterialSwitch
-    private lateinit var swDyn: MaterialSwitch
     private lateinit var btnUpdate: MaterialButton
     private var checking = false
     private var pendingUpdate: Updater.Info? = null
@@ -116,7 +130,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(b: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(UiPrefs.nightMode(this))
-        if (UiPrefs.isDynamic(this)) DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.activity_main)
@@ -317,7 +330,7 @@ class MainActivity : AppCompatActivity() {
         summaryTv = findViewById(R.id.preset_summary)
         ddCam = findViewById(R.id.dd_cam); ddRes = findViewById(R.id.dd_res); ddFps = findViewById(R.id.dd_fps); ddBr = findViewById(R.id.dd_br)
         chipZoomed = findViewById(R.id.chip_zoomed); chipUntested = findViewById(R.id.chip_untested)
-        swGuard = findViewById(R.id.sw_guard); swLl = findViewById(R.id.sw_ll); swDyn = findViewById(R.id.sw_dyn)
+        swGuard = findViewById(R.id.sw_guard); swLl = findViewById(R.id.sw_ll)
         btnUpdate = findViewById(R.id.btn_update)
     }
 
@@ -406,13 +419,6 @@ class MainActivity : AppCompatActivity() {
         swLl.isChecked = p0.ll == 1
         swLl.setOnCheckedChangeListener { _, _ -> changed() }
         findViewById<View>(R.id.row_ll).setOnClickListener { swLl.performClick() }
-
-        val dynRow = findViewById<View>(R.id.row_dyn)
-        if (DynamicColors.isDynamicColorAvailable()) {
-            swDyn.isChecked = UiPrefs.isDynamic(this)
-            swDyn.setOnCheckedChangeListener { _, on -> UiPrefs.saveDynamic(this, on); recreate() }
-            dynRow.setOnClickListener { swDyn.performClick() }
-        } else dynRow.visibility = View.GONE
 
         val themeGroup = findViewById<MaterialButtonToggleGroup>(R.id.theme_group)
         themeGroup.check(when (UiPrefs.nightMode(this)) { AppCompatDelegate.MODE_NIGHT_NO -> R.id.theme_light; AppCompatDelegate.MODE_NIGHT_YES -> R.id.theme_dark; else -> R.id.theme_system })
@@ -514,7 +520,9 @@ class MainActivity : AppCompatActivity() {
     // ---- dropdowns ----
 
     private fun fillDropdown(dd: MaterialAutoCompleteTextView, items: List<String>, sel: Int) {
-        dd.setAdapter(AllItemsAdapter(this, items))
+        dd.setAdapter(AllItemsAdapter(this, items, sel))
+        val dens = resources.displayMetrics.density
+        dd.setDropDownBackgroundDrawable(GradientDrawable().apply { setColor(getColor(R.color.uc_pop)); cornerRadius = 14f * dens; setStroke((1 * dens).toInt(), getColor(R.color.uc_outlineVariant)) })
         dd.setText(items.getOrElse(sel) { "" }, false)
     }
 
@@ -638,17 +646,9 @@ class MainActivity : AppCompatActivity() {
         val s = UsbCamService
         val st = stateNow()
         val isLive = st.title == R.string.st_streaming
-        val bg = if (isLive) getColor(R.color.live_start) else attr(st.bg)
-        val fg = if (isLive) getColor(R.color.live_on) else attr(st.fg)
-        // premium look: soft diagonal gradient from the state colour towards a tint of the accent (works in light, dark and dynamic colours)
-        val accent = attr(if (st.bg == MR.attr.colorErrorContainer) MR.attr.colorError else MR.attr.colorPrimary)
-        val end = if (isLive) getColor(R.color.live_end) else ColorUtils.blendARGB(bg, accent, 0.2f)
-        val key = (bg.toLong() shl 32) xor (end.toLong() and 0xFFFFFFFFL)
-        if (key != gradKey) {
-            gradKey = key
-            statusCard.setCardBackgroundColor(Color.TRANSPARENT)
-            statusContent.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(bg, end)).apply { cornerRadius = statusCard.radius }
-        }
+        val bg = attr(st.bg); val fg = attr(st.fg)
+        val key = bg.toLong()
+        if (key != gradKey) { gradKey = key; statusCard.setCardBackgroundColor(bg) }
         if (st.icon != lastIcon) { // only when it changes, so the live animation is not restarted every second
             lastIcon = st.icon
             statusIcon.setImageResource(st.icon)
@@ -666,7 +666,7 @@ class MainActivity : AppCompatActivity() {
 
         // battery / temperature pills follow the card theme: translucent dark on the live green card, tinted container colour elsewhere
         val isLiveCard = isLive
-        val pillBg = if (isLiveCard) 0x40000000 else ColorUtils.setAlphaComponent(fg, 0x26)
+        val pillBg = ColorUtils.setAlphaComponent(fg, 0x26)
         chipBattery.text = if (s.battLevel >= 0) getString(R.string.chip_battery, s.battLevel) else getString(R.string.chip_battery_unknown)
         chipBattery.contentDescription = if (s.plugged && s.battLevel >= 0) getString(R.string.chip_battery_charging, s.battLevel) else chipBattery.text
         stylePill(chipBattery, if (s.plugged) R.drawable.ic_battery_charging else R.drawable.ic_battery, pillBg, fg)

@@ -15,7 +15,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
 import com.google.android.material.appbar.MaterialToolbar
-import com.google.android.material.color.DynamicColors
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -25,7 +24,6 @@ class DeviceInfoActivity : AppCompatActivity() {
 
     override fun onCreate(b: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(UiPrefs.nightMode(this))
-        if (UiPrefs.isDynamic(this)) DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(b)
         setContentView(R.layout.activity_device_info)
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
