@@ -193,6 +193,10 @@ class MainActivity : AppCompatActivity() {
             val cfg = android.content.res.Configuration(resources.configuration)
             cfg.uiMode = (cfg.uiMode and mask.inv()) or want
             @Suppress("DEPRECATION") resources.updateConfiguration(cfg, resources.displayMetrics)
+            // the theme object keeps the old day/night parent attributes: build it again from scratch
+            val fresh = resources.newTheme()
+            fresh.applyStyle(R.style.Theme_UsbCam, true)
+            theme.setTo(fresh)
         }
         return want
     }
