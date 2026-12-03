@@ -193,10 +193,7 @@ class MainActivity : AppCompatActivity() {
             val cfg = android.content.res.Configuration(resources.configuration)
             cfg.uiMode = (cfg.uiMode and mask.inv()) or want
             @Suppress("DEPRECATION") resources.updateConfiguration(cfg, resources.displayMetrics)
-            // the theme object keeps the old day/night parent attributes: build it again from scratch
-            val fresh = resources.newTheme()
-            fresh.applyStyle(R.style.Theme_UsbCam, true)
-            theme.setTo(fresh)
+            val t = resources.newTheme(); t.applyStyle(R.style.Theme_UsbCam, true); theme.setTo(t)
         }
         return want
     }
@@ -205,12 +202,19 @@ class MainActivity : AppCompatActivity() {
         val want = forceNight()
         if (want == builtNight) return
         builtNight = want
+        // always: the theme object keeps the old day/night attributes (AppCompat may already have switched the resources), so build it again from scratch
+        val fresh = resources.newTheme()
+        fresh.applyStyle(R.style.Theme_UsbCam, true)
+        theme.setTo(fresh)
         val ids = intArrayOf(R.id.scroll_main, R.id.scroll_left, R.id.scroll_right)
         val ys = IntArray(3) { findViewById<View>(ids[it])?.scrollY ?: 0 }
         val st = window.saveHierarchyState()
         buildUi()
         window.restoreHierarchyState(st)
         releaseDropdownFocus()
+        // safety net: if the screen still shows the wrong surface colour, fall back to a full restart so the theme is always right
+        val shown = com.google.android.material.color.MaterialColors.getColor(coord, com.google.android.material.R.attr.colorSurface)
+        if (shown != resources.getColor(R.color.uc_surface, theme)) { recreate(); return }
         for (i in 0..2) { val v = findViewById<View>(ids[i]); if (v != null && ys[i] > 0) v.post { v.scrollTo(0, ys[i]) } }
     }
 

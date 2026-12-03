@@ -1,1 +1,1 @@
-- 🎚️ Quality texts stay on one line
+- 🌗 Light/Dark/System switch now applies instantly and correctly in both directions, keeping your scroll position
