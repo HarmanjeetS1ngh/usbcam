@@ -25,7 +25,6 @@
         </com.google.android.material.textfield.TextInputLayout>
         <com.google.android.material.chip.ChipGroup android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_4">
             <com.google.android.material.chip.Chip android:id="@+id/chip_zoomed" style="@style/Widget.Material3.Chip.Assist" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/chip_zoomed" android:contentDescription="@string/chip_zoomed_why" android:visibility="gone" />
-            <com.google.android.material.chip.Chip android:id="@+id/chip_untested" style="@style/Widget.Material3.Chip.Assist" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/chip_untested" android:contentDescription="@string/chip_untested_why" android:visibility="gone" />
         </com.google.android.material.chip.ChipGroup>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:layout_marginBottom="6dp" android:text="@string/hint_fps" android:textAppearance="?attr/textAppearanceTitleSmall" android:textColor="?attr/colorOnSurfaceVariant" />
         <com.google.android.material.textfield.TextInputLayout android:id="@+id/til_fps" style="@style/Widget.UC.Dropdown" android:layout_width="match_parent" android:layout_height="wrap_content">
@@ -73,5 +72,5 @@
         </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
-    <TextView android:id="@+id/update_version" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_24" android:layout_marginBottom="@dimen/space_8" android:gravity="center" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant" />
+    <TextView android:id="@+id/update_version" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_24" android:layout_marginBottom="@dimen/space_16" android:gravity="center" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant" />
 </LinearLayout>

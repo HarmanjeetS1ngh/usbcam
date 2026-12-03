@@ -1,5 +1,2 @@
-- 🎨 New look that matches the PC app: same orange brand colours, Sora + Inter fonts
-- 🌗 Light, Dark or Auto (follows your phone). Wallpaper colours removed
-- 🔘 PC-style switches, drop-downs and selectors
-- 🔘 Switch knob colours fixed, softer card shadows
-- ⋮ Check for updates moved to the menu; version shown at the bottom
+- 🎛️ Switch knob colours tuned, drop-down selection highlight fixed
+- 📷 Preview button is now just the camera icon; removed the 'Untested' tag

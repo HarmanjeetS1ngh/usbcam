@@ -52,26 +52,25 @@ class MainActivity : AppCompatActivity() {
     private class CamEntry(val id: String, val label: String, val modes: JSONArray)
 
     /** Drop-down adapter that always shows every item (the default one filters by the text in the field). */
-    private class AllItemsAdapter(ctx: android.content.Context, private val src: List<String>, private val sel: Int) :
-        ArrayAdapter<String>(ctx, R.layout.item_dropdown, src) {
+    private class AllItemsAdapter(ctx: android.content.Context, private val src: List<String>, private val anchor: MaterialAutoCompleteTextView) :
+        ArrayAdapter<String>(ctx, R.layout.item_dropdown, R.id.item_text, src) {
         override fun getFilter(): Filter = object : Filter() {
             override fun performFiltering(c: CharSequence?): FilterResults = FilterResults().apply { values = src; count = src.size }
             override fun publishResults(c: CharSequence?, r: FilterResults?) { notifyDataSetChanged() }
         }
-        // selected item: brand-orange tint + check mark (same as the desktop drop-down)
+        // selected item (= text now shown in the field): brand-orange tint + check mark at the right edge, like the desktop drop-down
         override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-            val v = super.getView(position, convertView, parent) as TextView
+            val v = super.getView(position, convertView, parent)
             val d = context.resources.displayMetrics.density
             val pri = MaterialColors.getColor(v, MR.attr.colorPrimary)
-            if (position == sel) {
+            val on = src[position] == anchor.text.toString()
+            val check = v.findViewById<android.widget.ImageView>(R.id.item_check)
+            check.visibility = if (on) View.VISIBLE else View.GONE
+            check.imageTintList = ColorStateList.valueOf(pri)
+            if (on) {
                 val shape = GradientDrawable().apply { setColor(ColorUtils.blendARGB(context.getColor(R.color.uc_pop), pri, 0.14f)); cornerRadius = 9f * d }
                 v.background = android.graphics.drawable.InsetDrawable(shape, (6 * d).toInt(), (1 * d).toInt(), (6 * d).toInt(), (1 * d).toInt())
-                v.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_check, 0)
-                v.compoundDrawableTintList = ColorStateList.valueOf(pri)
-            } else {
-                v.background = null
-                v.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
-            }
+            } else v.background = null
             return v
         }
     }
@@ -113,7 +112,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ddFps: MaterialAutoCompleteTextView
     private lateinit var ddBr: MaterialAutoCompleteTextView
     private lateinit var chipZoomed: Chip
-    private lateinit var chipUntested: Chip
     private lateinit var swGuard: MaterialSwitch
     private lateinit var swLl: MaterialSwitch
     private var checking = false
@@ -315,6 +313,7 @@ class MainActivity : AppCompatActivity() {
     private fun bindViews() {
         coord = findViewById(R.id.coord)
         fab = findViewById(R.id.fab_preview)
+        fab.shrink()   // icon only, no label
         statusCard = findViewById(R.id.status_card)
         statusIcon = findViewById(R.id.status_icon)
         statusContent = findViewById(R.id.status_content)
@@ -328,7 +327,7 @@ class MainActivity : AppCompatActivity() {
         presetGroup = findViewById(R.id.preset_group)
         summaryTv = findViewById(R.id.preset_summary)
         ddCam = findViewById(R.id.dd_cam); ddRes = findViewById(R.id.dd_res); ddFps = findViewById(R.id.dd_fps); ddBr = findViewById(R.id.dd_br)
-        chipZoomed = findViewById(R.id.chip_zoomed); chipUntested = findViewById(R.id.chip_untested)
+        chipZoomed = findViewById(R.id.chip_zoomed)
         swGuard = findViewById(R.id.sw_guard); swLl = findViewById(R.id.sw_ll)
     }
 
@@ -408,7 +407,6 @@ class MainActivity : AppCompatActivity() {
             d.setOnDismissListener { ddDismissAt[k] = SystemClock.uptimeMillis(); ui.post { releaseIdleDropdownFocus() } }
         }
         chipZoomed.setOnClickListener { explain(R.string.chip_zoomed, R.string.chip_zoomed_why) }
-        chipUntested.setOnClickListener { explain(R.string.chip_untested, R.string.chip_untested_why) }
 
         // protection and advanced
         val p0 = Prefs(this)
@@ -516,7 +514,7 @@ class MainActivity : AppCompatActivity() {
     // ---- dropdowns ----
 
     private fun fillDropdown(dd: MaterialAutoCompleteTextView, items: List<String>, sel: Int) {
-        dd.setAdapter(AllItemsAdapter(this, items, sel))
+        dd.setAdapter(AllItemsAdapter(this, items, dd))
         val dens = resources.displayMetrics.density
         dd.setDropDownBackgroundDrawable(GradientDrawable().apply { setColor(getColor(R.color.uc_pop)); cornerRadius = 14f * dens; setStroke((1 * dens).toInt(), getColor(R.color.uc_outlineVariant)) })
         dd.setText(items.getOrElse(sel) { "" }, false)
@@ -528,7 +526,7 @@ class MainActivity : AppCompatActivity() {
         val m = curModes()
         val items = (0 until m.length()).map {
             val x = m.getJSONObject(it)
-            val n = when (x.getString("note")) { "cropped" -> getString(R.string.note_zoomed_item); "unverified" -> getString(R.string.note_untested_item); else -> "" }
+            val n = when (x.getString("note")) { "cropped" -> getString(R.string.note_zoomed_item); else -> "" }
             getString(R.string.mode_item, x.getString("label"), x.getInt("w"), x.getInt("h"), n)
         }
         fillDropdown(ddRes, items, modeIdx); updateHint()
@@ -541,7 +539,6 @@ class MainActivity : AppCompatActivity() {
     private fun updateHint() {
         val n = curModes().optJSONObject(modeIdx)?.optString("note") ?: ""
         chipZoomed.visibility = if (n == "cropped") View.VISIBLE else View.GONE
-        chipUntested.visibility = if (n == "unverified") View.VISIBLE else View.GONE
         updateSummary()
     }
 

@@ -6,7 +6,7 @@
             android:layout_height="?attr/actionBarSize" app:title="@string/app_name" />
     </com.google.android.material.appbar.AppBarLayout>
     <androidx.core.widget.NestedScrollView android:id="@+id/scroll_main" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:fillViewport="true" android:clipToPadding="false" android:paddingBottom="@dimen/fab_clearance"
+        android:fillViewport="true" android:clipToPadding="false" android:paddingBottom="0dp"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="@dimen/space_16"
             android:focusable="true" android:focusableInTouchMode="true" android:defaultFocusHighlightEnabled="false">
@@ -16,5 +16,5 @@
     </androidx.core.widget.NestedScrollView>
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton android:id="@+id/fab_preview"
         android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end"
-        android:layout_margin="@dimen/space_16" app:backgroundTint="?attr/colorPrimary" app:iconTint="?attr/colorOnPrimary" android:textColor="?attr/colorOnPrimary" app:shapeAppearanceOverlay="@style/ShapeAppearance.UC.Pill" android:text="@string/open_preview" app:icon="@drawable/ic_videocam" />
+        android:layout_margin="@dimen/space_16" app:backgroundTint="?attr/colorPrimary" app:iconTint="?attr/colorOnPrimary" android:textColor="?attr/colorOnPrimary" app:shapeAppearanceOverlay="@style/ShapeAppearance.UC.Pill" android:text="@string/open_preview" android:contentDescription="@string/open_preview" app:collapsedSize="56dp" app:icon="@drawable/ic_videocam" />
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

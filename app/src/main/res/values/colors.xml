@@ -80,4 +80,5 @@
     <color name="ic_launcher_bg">#EE6806</color>
     <color name="white">#FFFFFF</color>
     <color name="uc_switch_thumb_on">#FFF4EC</color>
+    <color name="uc_switch_thumb_off">#8A8A8A</color>
 </resources>
