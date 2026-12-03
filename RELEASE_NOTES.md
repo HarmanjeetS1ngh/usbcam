@@ -1,1 +1,2 @@
-- 🔽 Drop-down list: equal rows, steady check mark, slim rounded scroll bar
+- 🔽 Scroll bar no longer overlaps the selected item
+- 🎚️ Quality texts stay on one line

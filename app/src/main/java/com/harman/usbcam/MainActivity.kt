@@ -73,8 +73,13 @@ class MainActivity : AppCompatActivity() {
                 v.background = android.graphics.drawable.InsetDrawable(shape, 0, (1 * d).toInt(), 0, (1 * d).toInt())
             } else v.background = null
             // slim rounded scroll bar that stays inside the list (the popup background already pads the list away from the rounded corners)
-            if (Build.VERSION.SDK_INT >= 29 && parent is android.widget.ListView && parent.tag != "uc") {
+            if (parent is android.widget.ListView && parent.tag != "uc") {
                 parent.tag = "uc"
+                // the bar gets its own 6dp strip at the right edge, so it never overlaps the selected row
+                parent.scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
+                parent.setPadding(0, 0, (6 * d).toInt(), 0)
+            }
+            if (Build.VERSION.SDK_INT >= 29 && parent is android.widget.ListView && parent.verticalScrollbarThumbDrawable == null) {
                 parent.verticalScrollbarThumbDrawable = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.uc_scroll_thumb)
                 parent.verticalScrollbarTrackDrawable = null
             }
