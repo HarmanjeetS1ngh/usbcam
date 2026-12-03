@@ -49,6 +49,7 @@ static std::atomic<bool> g_vcam_on{false};
 static std::atomic<bool> g_gui_visible{false};  // GUI window not minimised => preview frames are wanted
 static std::atomic<bool> g_gui_active{false};   // GUI window visible => keep the phone streaming
 static std::atomic<bool> g_restart{false};      // GUI changed the picture settings => restart the phone session
+static std::mutex g_selmu; static std::string g_pending_sel;   // GUI -> phone: a `select` command (saved picture choice) waiting to be sent
 static std::mutex g_cfgmu;                      // guards g_cfg (the GUI changes it while a session runs)
 static std::mutex g_infomu;                     // guards the three strings below
 static std::string g_caps, g_pstatus, g_actual; // phone `caps` reply, last `status` reply, what the phone is really sending
@@ -369,6 +370,15 @@ static bool ctl_cmd(SOCKET s, const std::string& json, std::string& reply) {
     char c;
     while (true) { int k = recv(s, &c, 1, 0); if (k <= 0) return false; if (c == '\n') return true; reply += c; }
 }
+// sends the picture choice made in the window to the phone (it saves it, so the phone screen shows the same); true = something was sent
+static bool flush_sel(SOCKET ctl) {
+    std::string sel; { std::lock_guard<std::mutex> l(g_selmu); sel.swap(g_pending_sel); }
+    if (sel.empty()) return false;
+    std::string sr;
+    if (ctl_cmd(ctl, sel, sr) && sr.find("\"ok\":true") != std::string::npos) return true;
+    { std::lock_guard<std::mutex> l(g_selmu); if (g_pending_sel.empty()) g_pending_sel = sel; }   // not delivered: keep it for the next try
+    return false;
+}
 static bool adb_ready() {
     std::string o = run_out("adb get-state 2>&1", 20000);   // the first call after boot starts the adb server (can take a few seconds)
     size_t nl = o.find_last_of('\n');
@@ -483,6 +493,7 @@ static void session() {
     g_off = off; g_off_ok = best != INT64_MAX; g_off2 = off2; g_off2_ok = has2; g_dom = 0;
 
     g_restart = false;
+    flush_sel(ctl);   // a choice made in the window while the phone was not connected goes out before the stream starts
     Cfg cf; { std::lock_guard<std::mutex> l(g_cfgmu); cf = g_cfg; }
     std::string st = "{\"cmd\":\"start\",\"hdr\":true";
     if (!cf.cam.empty()) st += ",\"cam\":\"" + cf.cam + "\"";
@@ -524,8 +535,9 @@ static void session() {
     int64_t t_pst = 0, t_kreq = 0;
     while (g_run) {
         if (g_restart.exchange(false)) { restart = true; break; }                          // the GUI changed the picture settings
+        if (flush_sel(ctl)) { restart = true; break; }                                     // picture choice from the window saved on the phone: restart with it
         if (!g_gui_active && !consumer_recent((int64_t)g_cfg.idle_s * 1000)) { idle_stop = true; break; }   // no app has used the camera for a while
-        if (g_gui_active && now_us() - t_pst > 4000000) {                                  // battery / temperature for the window
+        if (g_gui_active && now_us() - t_pst > 1500000) {                                  // battery / temperature for the window
             t_pst = now_us();
             std::string sr;
             if (ctl_cmd(ctl, "{\"cmd\":\"status\"}", sr)) { std::lock_guard<std::mutex> l(g_infomu); g_pstatus = sr; }

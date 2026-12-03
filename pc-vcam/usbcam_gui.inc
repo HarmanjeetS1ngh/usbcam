@@ -110,8 +110,8 @@ static void settings_save(const GuiSettings& s) {
 static void gui_apply(const GuiSettings& s, bool restart) {
     {
         std::lock_guard<std::mutex> l(g_cfgmu);
-        if (s.phone_default) { g_cfg.cam.clear(); g_cfg.w = g_cfg.h = g_cfg.fps = 0; g_cfg.br = 0; }
-        else { g_cfg.cam = s.cam; g_cfg.w = s.w; g_cfg.h = s.h; g_cfg.fps = s.fps; g_cfg.br = s.br; }
+        (void)s;   // the phone owns the picture choice (saved there, shown in both apps): the stream always starts with the phone's own settings
+        g_cfg.cam.clear(); g_cfg.w = g_cfg.h = g_cfg.fps = 0; g_cfg.br = 0;
     }
     if (restart) g_restart = true;
     settings_save(s);
@@ -125,6 +125,7 @@ struct GuiState {
     std::string capsTxt; std::vector<GCam> cams;
     int ci = 0, mi = 0, fi = 0;
     std::string defCam; int defW = 0, defH = 0, defFps = 0;
+    std::string lastSel; double pushT = -100.0;   // last phone choice taken over / time of our last change
 };
 
 static std::string cam_name(const JV& e, bool lens, std::string facing) {
@@ -190,6 +191,43 @@ static void commit_selection(GuiState& g) {
     if (g.cams.empty()) return;
     GCam& c = g.cams[g.ci]; GMode& m = c.modes[g.mi];
     g.s.cam = c.id; g.s.w = m.w; g.s.h = m.h; g.s.fps = m.fps[g.fi];
+}
+
+// bitrate steps shared with the phone app (its drop-down offers exactly these Mbit/s; 0 = automatic)
+static int snap_br(int mb) {
+    static const int o[] = { 4, 6, 8, 12, 16, 20, 30, 40, 60 };
+    int best = o[0];
+    for (int v : o) if (abs(v - mb) < abs(best - mb)) best = v;
+    return best;
+}
+// the window changed a picture setting: save it on the phone (the phone screen then shows it too) and restart the stream with it
+static void push_selection(GuiState& g) {
+    char b[256];
+    if (g.cams.empty()) snprintf(b, sizeof b, "{\"cmd\":\"select\",\"br\":%d}", g.s.br);   // camera list not known yet: only the bitrate
+    else {
+        commit_selection(g);
+        snprintf(b, sizeof b, "{\"cmd\":\"select\",\"cam\":\"%s\",\"w\":%d,\"h\":%d,\"fps\":%d,\"br\":%d}", g.s.cam.c_str(), g.s.w, g.s.h, g.s.fps, g.s.br);
+    }
+    { std::lock_guard<std::mutex> l(g_selmu); g_pending_sel = b; }
+    g.pushT = ImGui::GetTime();
+    settings_save(g.s);
+}
+// the phone's saved choice (status reply, polled every 1.5 s) -> the window's controls; only when it changed, and not right after our own change
+static void adopt_sel(GuiState& g, const std::string& pst, double now) {
+    if (pst.empty() || g.cams.empty() || now - g.pushT < 4.0) return;
+    { std::lock_guard<std::mutex> l(g_selmu); if (!g_pending_sel.empty()) return; }
+    JV root; if (!jparse_all(pst, root)) return;
+    const JV* sel = root.get("sel"); if (!sel) return;
+    std::string cam = sel->str("cam");
+    int w = (int)sel->num("w"), h = (int)sel->num("h"), fps = (int)sel->num("fps"), br = (int)sel->num("br"), au = (int)sel->num("auto");
+    char k[160]; snprintf(k, sizeof k, "%s|%d|%d|%d|%d|%d", cam.c_str(), w, h, fps, br, au);
+    if (g.lastSel == k) return;
+    g.lastSel = k;
+    for (size_t i = 0; i < g.cams.size(); i++) if (g.cams[i].id == cam) { g.ci = (int)i; break; }
+    pick_mode(g, w, h, fps);
+    commit_selection(g);
+    g.s.br = au ? 0 : (br > 0 ? snap_br(br / 1000000) * 1000000 : 0);
+    settings_save(g.s);
 }
 
 // ---------- Material Design 3 look: compact, high contrast (dark first, optional light) ----------
@@ -1007,6 +1045,7 @@ static void gui_loop() {
         std::string pst, actual;
         { std::lock_guard<std::mutex> l(g_infomu); pst = g_pstatus; actual = g_actual;
           if (g_caps != gs.capsTxt) { gs.capsTxt = g_caps; parse_caps(gs); sync_selection(gs); } }
+        adopt_sel(gs, pst, ImGui::GetTime());
 
         if (gs.s.tsz != cur_tsz) {   // text size changed: rebuild fonts and sizes before the frame starts
             cur_tsz = gs.s.tsz; sc = dsc * tmul[cur_tsz];
@@ -1241,18 +1280,9 @@ static void gui_loop() {
         // phone picture
         CardBegin("##pic");
         {
-            CardHeader(IC_CAMERA, "Phone picture", gs.s.phone_default ? "Using the phone's own settings" : "Custom settings", g_pal.onVar, nullptr, nullptr);
+            CardHeader(IC_CAMERA, "Phone picture", "Same settings as on the phone", g_pal.onVar, nullptr, nullptr);
             Rule();
-            static const char* const srcLab[2] = { "Phone default", "Custom" };
-            int ssel = gs.s.phone_default ? 0 : 1;
-            int sn = Segmented("##src", srcLab, 2, ssel);
-            if (sn != ssel) {
-                gs.s.phone_default = sn == 0;
-                if (!gs.s.phone_default) commit_selection(gs);
-                gui_apply(gs.s, true);
-            }
-            if (!gs.s.phone_default) {
-                Gap(IGAP);
+            {   // always shown: the choice is saved on the phone, so both apps show and change the same settings
                 if (gs.cams.empty()) {
                     TextC(f_small, g_pal.onVar, "The camera list appears once the phone is connected.", true);
                     Gap(IGAP);
@@ -1286,19 +1316,19 @@ static void gui_loop() {
                         ComboEnd();
                     }
                     Gap(IGAP);
-                    if (changed) { commit_selection(gs); gui_apply(gs.s, true); }
+                    if (changed) push_selection(gs);
                 }
                 FieldLabel("Bitrate");
                 static const char* const qLab[2] = { "Automatic", "Manual" };
                 int qsel = gs.s.br == 0 ? 0 : 1;
                 int qn = Segmented("##q", qLab, 2, qsel);
-                if (qn != qsel) { gs.s.br = qn == 0 ? 0 : 12000000; gui_apply(gs.s, true); }
+                if (qn != qsel) { gs.s.br = qn == 0 ? 0 : 12000000; push_selection(gs); }
                 if (gs.s.br != 0) {
                     Gap(12);
-                    int mb = gs.s.br / 1000000; if (mb < 2) mb = 2;
+                    int mb = gs.s.br / 1000000; if (mb < 4) mb = 4;
                     bool done = false;
-                    if (BitrateSlider("##br", &mb, 2, 60, "Mbit/s", &done)) gs.s.br = mb * 1000000;
-                    if (done) gui_apply(gs.s, true);
+                    if (BitrateSlider("##br", &mb, 4, 60, "Mbit/s", &done)) gs.s.br = mb * 1000000;
+                    if (done) { gs.s.br = snap_br(gs.s.br / 1000000) * 1000000; push_selection(gs); }
                 }
             }
         }

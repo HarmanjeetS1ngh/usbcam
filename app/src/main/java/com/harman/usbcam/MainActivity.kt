@@ -3,6 +3,7 @@ package com.harman.usbcam
 import android.Manifest
 import android.content.DialogInterface
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -252,11 +253,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume(); lastIcon = 0; ui.post(tick)
+        getSharedPreferences("usbcam", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefListener)
+        syncFromPrefs()
         if (dirty) showPending()
         val pu = pendingUpdate
         if (pu != null && Updater.canInstall(this)) { pendingUpdate = null; downloadAndInstall(pu) } // back from the "allow installs" settings page
     }
-    override fun onPause() { ui.removeCallbacks(tick); super.onPause() }
+    override fun onPause() {
+        ui.removeCallbacks(tick)
+        getSharedPreferences("usbcam", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefListener)
+        super.onPause()
+    }
 
     // ---- data (unchanged logic) ----
 
@@ -301,7 +308,27 @@ class MainActivity : AppCompatActivity() {
         modeIdx = (0 until modes.length()).firstOrNull { modes.getJSONObject(it).getInt("w") == ww && modes.getJSONObject(it).getInt("h") == hh } ?: 0
         val wantFps = if (p.fps > 0) p.fps else (d?.optInt("fps") ?: 30)
         fpsIdx = fpsList().indexOf(wantFps).let { if (it < 0) 0 else it }
-        brIdx = brOptions.indexOf(p.br / 1_000_000).let { if (it < 0) 0 else it }
+        // nearest offered step (the PC app only sets these same steps; 0 = automatic)
+        brIdx = if (p.br <= 0) 0 else (1 until brOptions.size).minByOrNull { Math.abs(brOptions[it] - p.br / 1_000_000) } ?: 0
+    }
+
+    // ---- keep the screen in step with a choice made in the PC app (it saves the choice here through the control channel) ----
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> ui.post { syncFromPrefs() } }
+
+    private fun uiMatchesPrefs(): Boolean {
+        val p = Prefs(this)
+        if (!p.hasChoice) return true
+        val c = cams.getOrNull(camIdx) ?: return true
+        val m = curModes().optJSONObject(modeIdx) ?: return true
+        return p.cam == c.id && p.w == m.getInt("w") && p.h == m.getInt("h") &&
+            p.fps == fpsList().getOrElse(fpsIdx) { 30 } && p.br == brOptions[brIdx] * 1_000_000
+    }
+
+    private fun syncFromPrefs() {
+        if (cams.isEmpty() || uiMatchesPrefs()) return
+        syncing = true
+        try { restoreSelection(); fillCam(); fillModes(); fillFps(); fillBr() } finally { syncing = false }
+        updateSummary()
     }
 
     private fun save() {
