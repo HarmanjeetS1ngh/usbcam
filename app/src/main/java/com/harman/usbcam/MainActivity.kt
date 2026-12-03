@@ -149,7 +149,7 @@ class MainActivity : AppCompatActivity() {
         capsJson = capsCache ?: (try { Caps.build(this) } catch (_: Exception) { null }).also { capsCache = it }
         buildCams()
         restoreSelection()
-        builtNight = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        builtNight = forceNight()
         buildUi()
 
         if (b == null) { // not after a rotation: the service is already running and must not get the launch extras again
@@ -178,15 +178,36 @@ class MainActivity : AppCompatActivity() {
         ta.recycle()
     }
 
-    /** Idempotent: rebuilds only if the day/night mode really differs from what is on screen. */
+    /** Night bit the user's choice asks for (system bit when "follow system"). */
+    private fun wantedNight(): Int = when (UiPrefs.nightMode(this)) {
+        AppCompatDelegate.MODE_NIGHT_YES -> android.content.res.Configuration.UI_MODE_NIGHT_YES
+        AppCompatDelegate.MODE_NIGHT_NO -> android.content.res.Configuration.UI_MODE_NIGHT_NO
+        else -> android.content.res.Resources.getSystem().configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+    }
+
+    /** Forces this screen's resources to the wanted day/night and rebuilds the views once if that differs from what is shown. */
+    private fun forceNight(): Int {
+        val mask = android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        val want = wantedNight()
+        if (resources.configuration.uiMode and mask != want) {
+            val cfg = android.content.res.Configuration(resources.configuration)
+            cfg.uiMode = (cfg.uiMode and mask.inv()) or want
+            @Suppress("DEPRECATION") resources.updateConfiguration(cfg, resources.displayMetrics)
+        }
+        return want
+    }
+
     private fun applyThemeNow() {
-        val n = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-        if (n == builtNight) return
-        builtNight = n
+        val want = forceNight()
+        if (want == builtNight) return
+        builtNight = want
+        val ids = intArrayOf(R.id.scroll_main, R.id.scroll_left, R.id.scroll_right)
+        val ys = IntArray(3) { findViewById<View>(ids[it])?.scrollY ?: 0 }
         val st = window.saveHierarchyState()
         buildUi()
         window.restoreHierarchyState(st)
         releaseDropdownFocus()
+        for (i in 0..2) { val v = findViewById<View>(ids[i]); if (v != null && ys[i] > 0) v.post { v.scrollTo(0, ys[i]) } }
     }
 
     override fun onConfigurationChanged(c: android.content.res.Configuration) {
