@@ -144,6 +144,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(b: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(UiPrefs.nightMode(this))
         super.onCreate(b)
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (b != null) { dirty = b.getBoolean("dirty"); advOpen = b.getBoolean("adv"); picOpen = b.getBoolean("pic") }
 
@@ -178,7 +179,9 @@ class MainActivity : AppCompatActivity() {
 
     /** Theme switch = AppCompat's own night mode: it recreates the activity once with the right resources (scroll positions are restored below). */
     private fun switchTheme(m: Int) {
-        if (AppCompatDelegate.getDefaultNightMode() != m) AppCompatDelegate.setDefaultNightMode(m)
+        if (AppCompatDelegate.getDefaultNightMode() == m) return
+        AppCompatDelegate.setDefaultNightMode(m)
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
     override fun onSaveInstanceState(o: Bundle) {

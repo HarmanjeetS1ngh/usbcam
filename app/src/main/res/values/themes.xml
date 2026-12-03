@@ -51,6 +51,8 @@
         <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.UC.Card</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <!-- no fade/slide when the screen restarts for a theme change: switch is instant instead of a ~0.4 s animation -->
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
 
     <style name="Theme.UsbCam.Camera" parent="Theme.Material3.Dark.NoActionBar">
