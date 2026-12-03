@@ -138,6 +138,9 @@ class MainActivity : AppCompatActivity() {
     companion object {
         @Volatile private var capsCache: JSONObject? = null
         @Volatile private var lastAutoCheck = 0L
+        // theme switch: picture of the old look, faded out over the freshly themed screen
+        private var themeSnap: android.graphics.Bitmap? = null
+        private var themeSnapAt = 0L
     }
 
     override fun onCreate(b: Bundle?) {
@@ -145,6 +148,15 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.activity_main)
+        themeSnap?.let { bm ->
+            themeSnap = null
+            if (android.os.SystemClock.elapsedRealtime() - themeSnapAt < 3000) {
+                val decor = window.decorView as android.view.ViewGroup
+                val ov = android.widget.ImageView(this).apply { setImageBitmap(bm); scaleType = android.widget.ImageView.ScaleType.FIT_XY; isClickable = true }
+                decor.addView(ov, android.view.ViewGroup.LayoutParams(-1, -1))
+                ov.post { ov.animate().alpha(0f).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator()).withEndAction { decor.removeView(ov) }.start() }
+            }
+        }
         if (b != null) { dirty = b.getBoolean("dirty"); advOpen = b.getBoolean("adv"); picOpen = b.getBoolean("pic") }
 
         capsJson = capsCache ?: (try { Caps.build(this) } catch (_: Exception) { null }).also { capsCache = it }
@@ -466,6 +478,13 @@ class MainActivity : AppCompatActivity() {
             if (!checked) return@addOnButtonCheckedListener
             val m = when (id) { R.id.theme_light -> AppCompatDelegate.MODE_NIGHT_NO; R.id.theme_dark -> AppCompatDelegate.MODE_NIGHT_YES; else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM }
             UiPrefs.saveNightMode(this, m)
+            try {
+                val dv = window.decorView
+                if (dv.width > 0 && dv.height > 0) {
+                    themeSnap = android.graphics.Bitmap.createBitmap(dv.width, dv.height, android.graphics.Bitmap.Config.ARGB_8888).also { dv.draw(android.graphics.Canvas(it)) }
+                    themeSnapAt = android.os.SystemClock.elapsedRealtime()
+                }
+            } catch (_: Throwable) { themeSnap = null }
             AppCompatDelegate.setDefaultNightMode(m)
         }
         findViewById<TextView>(R.id.update_version).text = getString(R.string.update_version, Updater.installedName(this), Updater.installedCode(this))

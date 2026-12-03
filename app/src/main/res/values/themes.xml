@@ -3,6 +3,7 @@
     <!-- Same look as the desktop app: orange brand, Sora headings/buttons, Inter body. Light / dark / auto only (AppCompat night mode), no wallpaper colours. -->
     <style name="Theme.UsbCam" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/uc_primary</item>
+        <item name="listPopupWindowStyle">@style/Widget.UC.ListPopup</item>
         <item name="colorOnPrimary">@color/uc_onPrimary</item>
         <item name="colorPrimaryContainer">@color/uc_primaryContainer</item>
         <item name="colorOnPrimaryContainer">@color/uc_onPrimaryContainer</item>
@@ -168,5 +169,9 @@
         <item name="boxCornerRadiusBottomStart">12dp</item>
         <item name="boxCornerRadiusBottomEnd">12dp</item>
         <item name="endIconTint">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <!-- Dropdown popup: flat like the desktop combo popup (no shadow); the 1dp outlineVariant border is in drawable/uc_dropdown_bg -->
+    <style name="Widget.UC.ListPopup" parent="Widget.Material3.PopupMenu.ListPopupWindow">
+        <item name="android:popupElevation">0dp</item>
     </style>
 </resources>
