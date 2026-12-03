@@ -194,43 +194,9 @@ class MainActivity : AppCompatActivity() {
         applyThemeNow() // system dark/light switch while mode = follow system
     }
 
-    /** Old look stays as a picture on top; a circle grows from the tapped button and reveals the new theme underneath. */
-    private class RevealView(c: android.content.Context, val bm: android.graphics.Bitmap, val cx: Float, val cy: Float) : View(c) {
-        var r = 0f
-        private val clear = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) }
-        private val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 3f * c.resources.displayMetrics.density; color = 0x66FFFFFF }
-        init { setLayerType(LAYER_TYPE_HARDWARE, null) }
-        override fun onDraw(cv: android.graphics.Canvas) {
-            cv.drawBitmap(bm, 0f, 0f, null)
-            cv.drawCircle(cx, cy, r, clear)
-            cv.drawCircle(cx, cy, r, ring)
-        }
-    }
-
-    private fun switchTheme(m: Int, from: View) {
-        val decor = window.decorView as android.view.ViewGroup
-        var ov: RevealView? = null
-        try {
-            if (decor.width > 0 && decor.height > 0) {
-                val bm = android.graphics.Bitmap.createBitmap(decor.width, decor.height, android.graphics.Bitmap.Config.ARGB_8888)
-                decor.draw(android.graphics.Canvas(bm))
-                val loc = IntArray(2); from.getLocationInWindow(loc)
-                ov = RevealView(this, bm, loc[0] + from.width / 2f, loc[1] + from.height / 2f)
-                ov.isClickable = true
-                decor.addView(ov, android.view.ViewGroup.LayoutParams(-1, -1))
-            }
-        } catch (_: Throwable) { ov = null }
+    private fun switchTheme(m: Int) {
         AppCompatDelegate.setDefaultNightMode(m)
         applyThemeNow()
-        val o = ov ?: return
-        val maxR = Math.hypot(Math.max(o.cx, decor.width - o.cx).toDouble(), Math.max(o.cy, decor.height - o.cy).toDouble()).toFloat()
-        android.animation.ValueAnimator.ofFloat(0f, maxR).apply {
-            duration = 520
-            interpolator = android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
-            addUpdateListener { o.r = it.animatedValue as Float; o.invalidate() }
-            addListener(object : android.animation.AnimatorListenerAdapter() { override fun onAnimationEnd(a: android.animation.Animator) { decor.removeView(o); o.bm.recycle() } })
-            start()
-        }
     }
 
     override fun onSaveInstanceState(o: Bundle) {
@@ -535,7 +501,7 @@ class MainActivity : AppCompatActivity() {
             if (!checked) return@addOnButtonCheckedListener
             val m = when (id) { R.id.theme_light -> AppCompatDelegate.MODE_NIGHT_NO; R.id.theme_dark -> AppCompatDelegate.MODE_NIGHT_YES; else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM }
             UiPrefs.saveNightMode(this, m)
-            switchTheme(m, g.findViewById(id))
+            switchTheme(m)
         }
         findViewById<TextView>(R.id.update_version).text = getString(R.string.update_version, Updater.installedName(this), Updater.installedCode(this))
         findViewById<View>(R.id.btn_reset).setOnClickListener {

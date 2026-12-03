@@ -328,4 +328,4 @@ Note: earlier `am start` A/B results were polluted when the PC app was running (
 - M12e: dropdown popup = res/drawable/uc_dropdown_bg (shape with 6dp padding, so rows are all identical 42dp and nothing special-cased at the ends), check slot always reserved (invisible), rounded 4dp scroll thumb (API 29+ via verticalScrollbarThumbDrawable) kept inside the padded list.
 - M12f: scrollbar strip change REVERTED at user request (back to M12e scrollbar); Quality segments and summary stay single-line with auto-shrink text (9-14sp).
 
-- Theme switch is now in-place (MainActivity configChanges=uiMode, buildUi()/applyThemeNow()) with a circular reveal from the tapped theme button; no activity recreate.
+- Theme switch is now in-place (MainActivity configChanges=uiMode, buildUi()/applyThemeNow()), no animation, no activity recreate.
