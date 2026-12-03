@@ -138,34 +138,19 @@ class MainActivity : AppCompatActivity() {
     companion object {
         @Volatile private var capsCache: JSONObject? = null
         @Volatile private var lastAutoCheck = 0L
-        // theme switch: picture of the old look, faded out over the freshly themed screen
-        private var themeSnap: android.graphics.Bitmap? = null
-        private var themeSnapAt = 0L
     }
 
     override fun onCreate(b: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(UiPrefs.nightMode(this))
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContentView(R.layout.activity_main)
-        themeSnap?.let { bm ->
-            themeSnap = null
-            if (android.os.SystemClock.elapsedRealtime() - themeSnapAt < 3000) {
-                val decor = window.decorView as android.view.ViewGroup
-                val ov = android.widget.ImageView(this).apply { setImageBitmap(bm); scaleType = android.widget.ImageView.ScaleType.FIT_XY; isClickable = true }
-                decor.addView(ov, android.view.ViewGroup.LayoutParams(-1, -1))
-                ov.post { ov.animate().alpha(0f).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator()).withEndAction { decor.removeView(ov) }.start() }
-            }
-        }
         if (b != null) { dirty = b.getBoolean("dirty"); advOpen = b.getBoolean("adv"); picOpen = b.getBoolean("pic") }
 
         capsJson = capsCache ?: (try { Caps.build(this) } catch (_: Exception) { null }).also { capsCache = it }
         buildCams()
         restoreSelection()
-        bindViews()
-        wireViews()
-        fillCam(); fillModes(); fillFps(); fillBr()
-        refreshStatus() // paint the real state right away (also after rotation)
+        builtNight = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        buildUi()
 
         if (b == null) { // not after a rotation: the service is already running and must not get the launch extras again
             if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -173,6 +158,78 @@ class MainActivity : AppCompatActivity() {
                         else arrayOf(Manifest.permission.CAMERA)
                 requestPermissions(p, 1)
             } else launch()
+        }
+    }
+
+    private var builtNight = 0
+
+    /** Inflate and wire the whole screen (used at start and for an in-place theme switch, no activity restart). */
+    private fun buildUi() {
+        setContentView(R.layout.activity_main)
+        bindViews()
+        wireViews()
+        fillCam(); fillModes(); fillFps(); fillBr()
+        refreshStatus() // paint the real state right away
+        val wc = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        wc.isAppearanceLightStatusBars = resources.getBoolean(R.bool.light_bars)
+        wc.isAppearanceLightNavigationBars = resources.getBoolean(R.bool.light_bars)
+        val ta = theme.obtainStyledAttributes(intArrayOf(android.R.attr.windowBackground))
+        ta.getDrawable(0)?.let { window.setBackgroundDrawable(it) }
+        ta.recycle()
+    }
+
+    /** Idempotent: rebuilds only if the day/night mode really differs from what is on screen. */
+    private fun applyThemeNow() {
+        val n = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        if (n == builtNight) return
+        builtNight = n
+        val st = window.saveHierarchyState()
+        buildUi()
+        window.restoreHierarchyState(st)
+        releaseDropdownFocus()
+    }
+
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c)
+        applyThemeNow() // system dark/light switch while mode = follow system
+    }
+
+    /** Old look stays as a picture on top; a circle grows from the tapped button and reveals the new theme underneath. */
+    private class RevealView(c: android.content.Context, val bm: android.graphics.Bitmap, val cx: Float, val cy: Float) : View(c) {
+        var r = 0f
+        private val clear = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) }
+        private val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 3f * c.resources.displayMetrics.density; color = 0x66FFFFFF }
+        init { setLayerType(LAYER_TYPE_HARDWARE, null) }
+        override fun onDraw(cv: android.graphics.Canvas) {
+            cv.drawBitmap(bm, 0f, 0f, null)
+            cv.drawCircle(cx, cy, r, clear)
+            cv.drawCircle(cx, cy, r, ring)
+        }
+    }
+
+    private fun switchTheme(m: Int, from: View) {
+        val decor = window.decorView as android.view.ViewGroup
+        var ov: RevealView? = null
+        try {
+            if (decor.width > 0 && decor.height > 0) {
+                val bm = android.graphics.Bitmap.createBitmap(decor.width, decor.height, android.graphics.Bitmap.Config.ARGB_8888)
+                decor.draw(android.graphics.Canvas(bm))
+                val loc = IntArray(2); from.getLocationInWindow(loc)
+                ov = RevealView(this, bm, loc[0] + from.width / 2f, loc[1] + from.height / 2f)
+                ov.isClickable = true
+                decor.addView(ov, android.view.ViewGroup.LayoutParams(-1, -1))
+            }
+        } catch (_: Throwable) { ov = null }
+        AppCompatDelegate.setDefaultNightMode(m)
+        applyThemeNow()
+        val o = ov ?: return
+        val maxR = Math.hypot(Math.max(o.cx, decor.width - o.cx).toDouble(), Math.max(o.cy, decor.height - o.cy).toDouble()).toFloat()
+        android.animation.ValueAnimator.ofFloat(0f, maxR).apply {
+            duration = 520
+            interpolator = android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
+            addUpdateListener { o.r = it.animatedValue as Float; o.invalidate() }
+            addListener(object : android.animation.AnimatorListenerAdapter() { override fun onAnimationEnd(a: android.animation.Animator) { decor.removeView(o); o.bm.recycle() } })
+            start()
         }
     }
 
@@ -478,14 +535,7 @@ class MainActivity : AppCompatActivity() {
             if (!checked) return@addOnButtonCheckedListener
             val m = when (id) { R.id.theme_light -> AppCompatDelegate.MODE_NIGHT_NO; R.id.theme_dark -> AppCompatDelegate.MODE_NIGHT_YES; else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM }
             UiPrefs.saveNightMode(this, m)
-            try {
-                val dv = window.decorView
-                if (dv.width > 0 && dv.height > 0) {
-                    themeSnap = android.graphics.Bitmap.createBitmap(dv.width, dv.height, android.graphics.Bitmap.Config.ARGB_8888).also { dv.draw(android.graphics.Canvas(it)) }
-                    themeSnapAt = android.os.SystemClock.elapsedRealtime()
-                }
-            } catch (_: Throwable) { themeSnap = null }
-            AppCompatDelegate.setDefaultNightMode(m)
+            switchTheme(m, g.findViewById(id))
         }
         findViewById<TextView>(R.id.update_version).text = getString(R.string.update_version, Updater.installedName(this), Updater.installedCode(this))
         findViewById<View>(R.id.btn_reset).setOnClickListener {
