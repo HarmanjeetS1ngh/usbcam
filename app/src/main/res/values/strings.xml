@@ -57,7 +57,7 @@
     <string name="facing_front">Front</string>
     <string name="cam_label">%1$s camera · #%2$s</string>
     <string name="lens_label">%1$s lens %2$s mm · #%3$s</string>
-    <string name="mode_item">%1$s · %2$d×%3$d%4$s</string>
+    <string name="mode_item">%1$d×%2$d</string>
     <string name="note_zoomed_item">  (zoomed in)</string>
     <string name="note_untested_item">  (untested)</string>
     <string name="chip_zoomed">Zoomed in</string>

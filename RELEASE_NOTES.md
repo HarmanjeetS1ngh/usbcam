@@ -1,2 +1,2 @@
-- 🎛️ Switch knob colours tuned, drop-down selection highlight fixed
-- 📷 Preview button is now just the camera icon; removed the 'Untested' tag
+- 🔽 Resolution list shows sizes only (e.g. 1920×1080)
+- 🎛️ Switch knob keeps its size and darker colour; drop-down highlight alignment fixed

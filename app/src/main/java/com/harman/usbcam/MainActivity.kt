@@ -67,9 +67,11 @@ class MainActivity : AppCompatActivity() {
             val check = v.findViewById<android.widget.ImageView>(R.id.item_check)
             check.visibility = if (on) View.VISIBLE else View.GONE
             check.imageTintList = ColorStateList.valueOf(pri)
+            val top = if (position == 0) 14 else 8; val bot = if (position == count - 1) 14 else 8   // breathing room inside the popup at both ends
+            v.setPadding((16 * d).toInt(), (top * d).toInt(), (18 * d).toInt(), (bot * d).toInt())
             if (on) {
                 val shape = GradientDrawable().apply { setColor(ColorUtils.blendARGB(context.getColor(R.color.uc_pop), pri, 0.14f)); cornerRadius = 9f * d }
-                v.background = android.graphics.drawable.InsetDrawable(shape, (6 * d).toInt(), (1 * d).toInt(), (6 * d).toInt(), (1 * d).toInt())
+                v.background = android.graphics.drawable.InsetDrawable(shape, (6 * d).toInt(), ((if (position == 0) 6 else 1) * d).toInt(), (6 * d).toInt(), ((if (position == count - 1) 6 else 1) * d).toInt())
             } else v.background = null
             return v
         }
@@ -526,8 +528,7 @@ class MainActivity : AppCompatActivity() {
         val m = curModes()
         val items = (0 until m.length()).map {
             val x = m.getJSONObject(it)
-            val n = when (x.getString("note")) { "cropped" -> getString(R.string.note_zoomed_item); else -> "" }
-            getString(R.string.mode_item, x.getString("label"), x.getInt("w"), x.getInt("h"), n)
+            getString(R.string.mode_item, x.getInt("w"), x.getInt("h"))
         }
         fillDropdown(ddRes, items, modeIdx); updateHint()
     }

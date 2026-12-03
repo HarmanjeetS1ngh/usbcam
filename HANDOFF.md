@@ -324,3 +324,4 @@ Note: earlier `am start` A/B results were polluted when the PC app was running (
 - M12b: switch drawables use colour resources (uc_switch_thumb_on), softer light-mode card shadow (6dp, low-alpha outline shadow colours), "Check for updates" moved to the 3-dot menu, version line at the bottom of the settings pane.
 - Risks (never compiled): MaterialSwitch thumb/track overrides, TextInputLayout without hint, camera screen colours, font resource names.
 - M12c: knob colours (uc_switch_thumb_on/off), Untested chip/label removed, dropdown highlight follows the field text (adapter anchored to the view, check at right edge), FAB shrunk to icon only, bottom scroll padding 0 (page ends at the version line).
+- M12d: first/last dropdown rows get extra padding+fill inset (popup has no padding), constant-size switch knob (20dp both states), darker knob colours, resolution list shows only WxH.
