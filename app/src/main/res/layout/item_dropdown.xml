@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Dropdown row, desktop style: label on the left, check mark on the right for the selected item -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:minHeight="@dimen/touch_min" android:gravity="center_vertical"
+    android:minHeight="40dp" android:orientation="horizontal" android:gravity="center_vertical"
     android:paddingStart="12dp" android:paddingEnd="12dp"
-    android:paddingTop="@dimen/space_8" android:paddingBottom="@dimen/space_8"
-    android:textAppearance="?attr/textAppearanceBodyLarge" android:textColor="?attr/colorOnSurface" />
+    android:paddingTop="2dp" android:paddingBottom="2dp">
+    <TextView android:id="@+id/item_text"
+        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:textAppearance="?attr/textAppearanceBodyLarge" android:textColor="?attr/colorOnSurface" />
+    <ImageView android:id="@+id/item_check"
+        android:layout_width="20dp" android:layout_height="20dp" android:layout_marginStart="@dimen/space_8"
+        android:src="@drawable/ic_check" android:visibility="invisible"
+        android:importantForAccessibility="no" app:tint="?attr/colorPrimary" />
+</LinearLayout>
