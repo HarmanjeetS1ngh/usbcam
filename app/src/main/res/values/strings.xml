@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Timbra</string>
     <string name="ok">OK</string>
@@ -25,12 +25,12 @@
     <string name="st_noperm">Camera permission is off</string>
     <string name="st_noperm_text">Timbra needs the camera to work. Allow the Camera permission, then come back.</string>
     <string name="st_fix_perm">Allow camera</string>
-    <string name="st_starting">Startingâ€¦</string>
+    <string name="st_starting">Starting…</string>
     <string name="st_starting_text">Getting the camera ready.</string>
     <string name="chip_battery">Battery %1$d%%</string>
-    <string name="chip_battery_charging">Battery %1$d%% Â· charging</string>
+    <string name="chip_battery_charging">Battery %1$d%% · charging</string>
     <string name="chip_battery_unknown">Battery unknown</string>
-    <string name="chip_temp">Phone %1$.1f Â°C</string>
+    <string name="chip_temp">Phone %1$.1f °C</string>
 
     <!-- camera switch -->
     <string name="camera_switch_title">Camera</string>
@@ -44,7 +44,7 @@
     <string name="preset_balanced">Balanced</string>
     <string name="preset_sharp">Sharp</string>
     <string name="preset_custom">Custom</string>
-    <string name="summary_fmt">%1$s: %2$dÃ—%3$d, %4$d fps, about %5$d Mbit/s</string>
+    <string name="summary_fmt">%1$s: %2$d×%3$d, %4$d fps, about %5$d Mbit/s</string>
     <string name="section_picture">Camera and picture</string>
     <string name="hint_camera">Camera</string>
     <string name="helper_camera">The back camera usually gives the best picture.</string>
@@ -55,9 +55,9 @@
     <string name="fps_item">%1$d fps</string>
     <string name="facing_back">Back</string>
     <string name="facing_front">Front</string>
-    <string name="cam_label">%1$s camera Â· #%2$s</string>
-    <string name="lens_label">%1$s lens %2$s mm Â· #%3$s</string>
-    <string name="mode_item">%1$dÃ—%2$d</string>
+    <string name="cam_label">%1$s camera · #%2$s</string>
+    <string name="lens_label">%1$s lens %2$s mm · #%3$s</string>
+    <string name="mode_item">%1$d×%2$d</string>
     <string name="note_zoomed_item">  (zoomed in)</string>
     <string name="note_untested_item">  (untested)</string>
     <string name="chip_zoomed">Zoomed in</string>
@@ -72,27 +72,27 @@
 
     <!-- protection / advanced / info -->
     <string name="protect_title">Protect the phone</string>
-    <string name="protect_support">Lowers quality when warm; stops before overheating.</string>
+    <string name="protect_support">Lowers quality if the phone gets hot.</string>
     <string name="adv_group_stream">Streaming</string>
     <string name="adv_group_safety">Safety</string>
     <string name="adv_group_updates">Updates</string>
     <string name="update_version">Version %1$s (build %2$d)</string>
     <string name="update_check">Check for updates</string>
-    <string name="update_checking">Checkingâ€¦</string>
+    <string name="update_checking">Checking…</string>
     <string name="update_uptodate">Timbra is up to date.</string>
-    <string name="update_failed">Couldnâ€™t check for updates. Check your internet connection and try again.</string>
+    <string name="update_failed">Couldn’t check for updates. Check your internet connection and try again.</string>
     <string name="update_title">Update available</string>
-    <string name="update_msg">%1$s\n\nYou have: %2$s\n\nWhatâ€™s new\n%3$s</string>
+    <string name="update_msg">%1$s\n\nYou have: %2$s\n\nWhat’s new\n%3$s</string>
     <string name="update_no_notes">Bug fixes and improvements.</string>
     <string name="update_now">Update</string>
     <string name="update_later">Later</string>
     <string name="update_cancel">Cancel</string>
     <string name="update_downloading">Downloading update</string>
-    <string name="update_preparing">Getting the update readyâ€¦</string>
+    <string name="update_preparing">Getting the update ready…</string>
     <string name="update_pct">%1$d%%</string>
-    <string name="update_dl_failed">The download didnâ€™t finish. Try again.</string>
+    <string name="update_dl_failed">The download didn’t finish. Try again.</string>
     <string name="update_perm_title">Allow installing updates</string>
-    <string name="update_perm_msg">Android needs your OK once before Timbra can install its own updates. Tap Open settings, switch on â€œAllow from this sourceâ€, then come back and the update will continue.</string>
+    <string name="update_perm_msg">Android needs your OK once before Timbra can install its own updates. Tap Open settings, switch on “Allow from this source”, then come back and the update will continue.</string>
     <string name="update_open_settings">Open settings</string>
     <string name="advanced">Advanced</string>
     <string name="device_info">Device info</string>
@@ -108,7 +108,7 @@
     <string name="theme_system">Auto</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="reset_defaults">Reset to recommended settings</string>
+    <string name="reset_defaults">Reset to recommended</string>
     <string name="info_status">Technical status</string>
     <string name="info_unavailable">Camera information is unavailable.</string>
     <string name="pc_note">The PC viewer and the OBS source use these settings unless you choose custom values on the PC.</string>
@@ -131,8 +131,8 @@
     <string name="badge_af">AF LOCK</string>
     <string name="pill_live">LIVE</string>
     <string name="pill_waiting">Waiting for PC</string>
-    <string name="pill_starting">Startingâ€¦</string>
-    <string name="pill_starting_info">Starting streamâ€¦</string>
+    <string name="pill_starting">Starting…</string>
+    <string name="pill_starting_info">Starting stream…</string>
     <string name="hint_focus">Tap to focus, hold to lock</string>
     <string name="pro_iso">ISO %1$s</string>
     <string name="pro_speed">Shutter %1$s</string>
@@ -154,7 +154,7 @@
     <string name="btn_unlock_wb">Unlock</string>
     <string name="fm_auto">Auto</string>
     <string name="fm_single">Single</string>
-    <string name="fm_inf">âˆž</string>
+    <string name="fm_inf">∞</string>
     <string name="fm_lock">Lock</string>
     <string name="fm_manual">Manual</string>
     <string name="fm_auto_cd">Automatic focus, keeps refocusing</string>
@@ -198,9 +198,9 @@
     <string name="heat_warm">Warm</string>
     <string name="heat_hot">Too hot</string>
     <string name="di_batt_value">%1$d%%</string>
-    <string name="di_temp_value">%1$.1f Â°C</string>
-    <string name="di_sending_value">%1$dÃ—%2$d, %3$d fps</string>
+    <string name="di_temp_value">%1$.1f °C</string>
+    <string name="di_sending_value">%1$d×%2$d, %3$d fps</string>
     <string name="di_cam_name">%1$s camera</string>
     <string name="di_lens_name">%1$s lens %2$s mm</string>
-    <string name="di_cam_value">%1$s Â· up to %2$d fps</string>
+    <string name="di_cam_value">%1$s · up to %2$d fps</string>
 </resources>
