@@ -326,4 +326,4 @@ Note: earlier `am start` A/B results were polluted when the PC app was running (
 - M12c: knob colours (uc_switch_thumb_on/off), Untested chip/label removed, dropdown highlight follows the field text (adapter anchored to the view, check at right edge), FAB shrunk to icon only, bottom scroll padding 0 (page ends at the version line).
 - M12d: first/last dropdown rows get extra padding+fill inset (popup has no padding), constant-size switch knob (20dp both states), darker knob colours, resolution list shows only WxH.
 - M12e: dropdown popup = res/drawable/uc_dropdown_bg (shape with 6dp padding, so rows are all identical 42dp and nothing special-cased at the ends), check slot always reserved (invisible), rounded 4dp scroll thumb (API 29+ via verticalScrollbarThumbDrawable) kept inside the padded list.
-- M12f: dropdown list gets its own 6dp scrollbar strip (INSIDE_INSET + padding; popup bg left pad 12 to keep the fill symmetric); Quality segments and summary are single-line with auto-shrink text (9-14sp).
+- M12f: scrollbar strip change REVERTED at user request (back to M12e scrollbar); Quality segments and summary stay single-line with auto-shrink text (9-14sp).

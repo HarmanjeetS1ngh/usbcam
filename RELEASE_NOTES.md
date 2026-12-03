@@ -1,2 +1,1 @@
-- 🔽 Scroll bar no longer overlaps the selected item
 - 🎚️ Quality texts stay on one line
