@@ -136,6 +136,7 @@ class MainActivity : AppCompatActivity() {
     private val tick = object : Runnable { override fun run() { refreshStatus(); ui.postDelayed(this, 1000) } }
 
     companion object {
+        private val SCROLL_IDS = intArrayOf(R.id.scroll_main, R.id.scroll_left, R.id.scroll_right)
         @Volatile private var capsCache: JSONObject? = null
         @Volatile private var lastAutoCheck = 0L
     }
@@ -149,7 +150,6 @@ class MainActivity : AppCompatActivity() {
         capsJson = capsCache ?: (try { Caps.build(this) } catch (_: Exception) { null }).also { capsCache = it }
         buildCams()
         restoreSelection()
-        builtNight = forceNight()
         buildUi()
 
         if (b == null) { // not after a rotation: the service is already running and must not get the launch extras again
@@ -161,9 +161,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private var builtNight = 0
-
-    /** Inflate and wire the whole screen (used at start and for an in-place theme switch, no activity restart). */
+    /** Inflate and wire the whole screen. */
     private fun buildUi() {
         setContentView(R.layout.activity_main)
         bindViews()
@@ -178,65 +176,23 @@ class MainActivity : AppCompatActivity() {
         ta.recycle()
     }
 
-    /** Night bit the user's choice asks for (system bit when "follow system"). */
-    private fun wantedNight(): Int = when (UiPrefs.nightMode(this)) {
-        AppCompatDelegate.MODE_NIGHT_YES -> android.content.res.Configuration.UI_MODE_NIGHT_YES
-        AppCompatDelegate.MODE_NIGHT_NO -> android.content.res.Configuration.UI_MODE_NIGHT_NO
-        else -> android.content.res.Resources.getSystem().configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-    }
-
-    /** Forces this screen's resources to the wanted day/night and rebuilds the views once if that differs from what is shown. */
-    private fun forceNight(): Int {
-        val mask = android.content.res.Configuration.UI_MODE_NIGHT_MASK
-        val want = wantedNight()
-        if (resources.configuration.uiMode and mask != want) {
-            val cfg = android.content.res.Configuration(resources.configuration)
-            cfg.uiMode = (cfg.uiMode and mask.inv()) or want
-            @Suppress("DEPRECATION") resources.updateConfiguration(cfg, resources.displayMetrics)
-            val t = resources.newTheme(); t.applyStyle(R.style.Theme_UsbCam, true); theme.setTo(t)
-        }
-        return want
-    }
-
-    private fun applyThemeNow() {
-        val want = forceNight()
-        if (want == builtNight) return
-        builtNight = want
-        // always: the theme object keeps the old day/night attributes (AppCompat may already have switched the resources), so build it again from scratch
-        val fresh = resources.newTheme()
-        fresh.applyStyle(R.style.Theme_UsbCam, true)
-        theme.setTo(fresh)
-        val ids = intArrayOf(R.id.scroll_main, R.id.scroll_left, R.id.scroll_right)
-        val ys = IntArray(3) { findViewById<View>(ids[it])?.scrollY ?: 0 }
-        val st = window.saveHierarchyState()
-        buildUi()
-        window.restoreHierarchyState(st)
-        releaseDropdownFocus()
-        // safety net: if the screen still shows the wrong surface colour, fall back to a full restart so the theme is always right
-        val shown = com.google.android.material.color.MaterialColors.getColor(coord, com.google.android.material.R.attr.colorSurface)
-        if (shown != resources.getColor(R.color.uc_surface, theme)) { recreate(); return }
-        for (i in 0..2) { val v = findViewById<View>(ids[i]); if (v != null && ys[i] > 0) v.post { v.scrollTo(0, ys[i]) } }
-    }
-
-    override fun onConfigurationChanged(c: android.content.res.Configuration) {
-        super.onConfigurationChanged(c)
-        applyThemeNow() // system dark/light switch while mode = follow system
-    }
-
+    /** Theme switch = AppCompat's own night mode: it recreates the activity once with the right resources (scroll positions are restored below). */
     private fun switchTheme(m: Int) {
-        AppCompatDelegate.setDefaultNightMode(m)
-        applyThemeNow()
+        if (AppCompatDelegate.getDefaultNightMode() != m) AppCompatDelegate.setDefaultNightMode(m)
     }
 
     override fun onSaveInstanceState(o: Bundle) {
         super.onSaveInstanceState(o)
         o.putBoolean("dirty", dirty); o.putBoolean("adv", advOpen); o.putBoolean("pic", picOpen)
+        o.putIntArray("scroll", SCROLL_IDS.map { findViewById<View>(it)?.scrollY ?: 0 }.toIntArray())
     }
 
     /** After a theme change the screen is rebuilt and Android gives the old focus back to a drop-down, which then opens. Drop that focus. */
     override fun onRestoreInstanceState(s: Bundle) {
         super.onRestoreInstanceState(s)
         releaseDropdownFocus()
+        val ys = s.getIntArray("scroll")
+        if (ys != null) SCROLL_IDS.forEachIndexed { i, id -> val v = findViewById<View>(id); if (v != null && ys[i] > 0) v.post { v.scrollTo(0, ys[i]) } }
     }
 
     private var swallowTouch = false

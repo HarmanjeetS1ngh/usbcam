@@ -28,9 +28,12 @@ object Updater {
 
     /** Newest published build, or null when there is none. Throws on network problems. */
     fun fetchLatest(): Info? {
-        val conn = URL("https://api.github.com/repos/$REPO/releases?per_page=10").openConnection() as HttpURLConnection
+        val conn = URL("https://api.github.com/repos/$REPO/releases?per_page=100&t=" + System.currentTimeMillis()).openConnection() as HttpURLConnection
         conn.connectTimeout = 8000
         conn.readTimeout = 8000
+        conn.useCaches = false
+        conn.setRequestProperty("Cache-Control", "no-cache")
+        conn.setRequestProperty("User-Agent", "usbcam-updater")
         conn.setRequestProperty("Accept", "application/vnd.github+json")
         try {
             if (conn.responseCode != 200) throw IOException("HTTP " + conn.responseCode)

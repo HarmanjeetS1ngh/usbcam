@@ -1,1 +1,2 @@
-- 🌗 Light/Dark/System switch now applies instantly and correctly in both directions, keeping your scroll position
+- 🎨 Theme switching fixed: Dark ⇄ Light ⇄ Auto now always applies, keeps your scroll position, and is faster
+- 🔄 Update check now finds the newest build and can install it
