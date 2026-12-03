@@ -72,7 +72,14 @@ class MainActivity : AppCompatActivity() {
             if (on) {
                 val shape = GradientDrawable().apply { setColor(ColorUtils.blendARGB(context.getColor(R.color.uc_pop), pri, 0.14f)); cornerRadius = 9f * d }
                 v.background = android.graphics.drawable.InsetDrawable(shape, 0, (1 * d).toInt(), 0, (1 * d).toInt())
-            } else v.background = null
+            } else {
+                // desktop hover colour: pop mixed 9% toward the text colour
+                val hl = GradientDrawable().apply { setColor(ColorUtils.blendARGB(context.getColor(R.color.uc_pop), MaterialColors.getColor(v, MR.attr.colorOnSurface), 0.09f)); cornerRadius = 9f * d }
+                val st = android.graphics.drawable.StateListDrawable()
+                st.addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.InsetDrawable(hl, 0, (1 * d).toInt(), 0, (1 * d).toInt()))
+                st.addState(intArrayOf(), android.graphics.drawable.ColorDrawable(0))
+                v.background = st
+            }
             // slim rounded scroll bar that stays inside the list (the popup background already pads the list away from the rounded corners)
             if (Build.VERSION.SDK_INT >= 29 && parent is android.widget.ListView && parent.tag != "uc") {
                 parent.tag = "uc"
