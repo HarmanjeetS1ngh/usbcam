@@ -30,6 +30,10 @@
         <com.google.android.material.textfield.TextInputLayout android:id="@+id/til_fps" style="@style/Widget.UC.Dropdown" android:layout_width="match_parent" android:layout_height="wrap_content">
             <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/dd_fps" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:paddingTop="10dp" android:paddingBottom="10dp" android:inputType="none" android:textAppearance="?attr/textAppearanceBodyLarge" />
         </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout android:id="@+id/til_br" style="@style/Widget.UC.Dropdown" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/dd_br" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:paddingTop="10dp" android:paddingBottom="10dp" android:inputType="none" android:textAppearance="?attr/textAppearanceBodyLarge" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.button.MaterialButton android:id="@+id/btn_reset" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_12" android:text="@string/reset_defaults" />
         </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -55,10 +59,6 @@
         </LinearLayout>
         
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:layout_marginBottom="6dp" android:text="@string/hint_bitrate" android:textAppearance="?attr/textAppearanceTitleSmall" android:textColor="?attr/colorOnSurfaceVariant" />
-        <com.google.android.material.textfield.TextInputLayout android:id="@+id/til_br" style="@style/Widget.UC.Dropdown" android:layout_width="match_parent" android:layout_height="wrap_content">
-            <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/dd_br" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:paddingTop="10dp" android:paddingBottom="10dp" android:inputType="none" android:textAppearance="?attr/textAppearanceBodyLarge" />
-        </com.google.android.material.textfield.TextInputLayout>
-        <com.google.android.material.button.MaterialButton android:id="@+id/btn_reset" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_12" android:text="@string/reset_defaults" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="@string/adv_group_safety" android:textAppearance="?attr/textAppearanceTitleSmall" android:textColor="?attr/colorOnSurfaceVariant" />
         
         <LinearLayout android:id="@+id/row_guard" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="@dimen/space_8" android:paddingBottom="@dimen/space_8">
