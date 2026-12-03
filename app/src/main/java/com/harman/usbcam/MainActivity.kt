@@ -58,21 +58,26 @@ class MainActivity : AppCompatActivity() {
             override fun performFiltering(c: CharSequence?): FilterResults = FilterResults().apply { values = src; count = src.size }
             override fun publishResults(c: CharSequence?, r: FilterResults?) { notifyDataSetChanged() }
         }
-        // selected item (= text now shown in the field): brand-orange tint + check mark at the right edge, like the desktop drop-down
+        // selected item (= text now shown in the field): brand-orange tint + check mark at the right edge, like the desktop drop-down.
+        // Every row has the same fixed size; the check slot is always reserved so nothing moves when the selection changes.
         override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
             val v = super.getView(position, convertView, parent)
             val d = context.resources.displayMetrics.density
             val pri = MaterialColors.getColor(v, MR.attr.colorPrimary)
             val on = src[position] == anchor.text.toString()
             val check = v.findViewById<android.widget.ImageView>(R.id.item_check)
-            check.visibility = if (on) View.VISIBLE else View.GONE
+            check.visibility = if (on) View.VISIBLE else View.INVISIBLE
             check.imageTintList = ColorStateList.valueOf(pri)
-            val top = if (position == 0) 14 else 8; val bot = if (position == count - 1) 14 else 8   // breathing room inside the popup at both ends
-            v.setPadding((16 * d).toInt(), (top * d).toInt(), (18 * d).toInt(), (bot * d).toInt())
             if (on) {
                 val shape = GradientDrawable().apply { setColor(ColorUtils.blendARGB(context.getColor(R.color.uc_pop), pri, 0.14f)); cornerRadius = 9f * d }
-                v.background = android.graphics.drawable.InsetDrawable(shape, (6 * d).toInt(), ((if (position == 0) 6 else 1) * d).toInt(), (6 * d).toInt(), ((if (position == count - 1) 6 else 1) * d).toInt())
+                v.background = android.graphics.drawable.InsetDrawable(shape, 0, (1 * d).toInt(), 0, (1 * d).toInt())
             } else v.background = null
+            // slim rounded scroll bar that stays inside the list (the popup background already pads the list away from the rounded corners)
+            if (Build.VERSION.SDK_INT >= 29 && parent is android.widget.ListView && parent.tag != "uc") {
+                parent.tag = "uc"
+                parent.verticalScrollbarThumbDrawable = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.uc_scroll_thumb)
+                parent.verticalScrollbarTrackDrawable = null
+            }
             return v
         }
     }
@@ -517,8 +522,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun fillDropdown(dd: MaterialAutoCompleteTextView, items: List<String>, sel: Int) {
         dd.setAdapter(AllItemsAdapter(this, items, dd))
-        val dens = resources.displayMetrics.density
-        dd.setDropDownBackgroundDrawable(GradientDrawable().apply { setColor(getColor(R.color.uc_pop)); cornerRadius = 14f * dens; setStroke((1 * dens).toInt(), getColor(R.color.uc_outlineVariant)) })
+        dd.setDropDownBackgroundDrawable(androidx.core.content.ContextCompat.getDrawable(this, R.drawable.uc_dropdown_bg))
         dd.setText(items.getOrElse(sel) { "" }, false)
     }
 

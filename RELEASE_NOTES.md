@@ -1,2 +1,1 @@
-- 🔽 Resolution list shows sizes only (e.g. 1920×1080)
-- 🎛️ Switch knob keeps its size and darker colour; drop-down highlight alignment fixed
+- 🔽 Drop-down list: equal rows, steady check mark, slim rounded scroll bar
