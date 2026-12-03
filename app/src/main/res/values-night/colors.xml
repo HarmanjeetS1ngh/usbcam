@@ -35,4 +35,5 @@
     <color name="uc_pop">#272727</color>
     <color name="uc_field">#252525</color>
     <color name="uc_stage">#0A0A0A</color>
+    <color name="uc_switch_thumb_on">#2A0E00</color>
 </resources>

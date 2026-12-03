@@ -11,6 +11,6 @@
     <dimen name="cam_button">56dp</dimen>
     <dimen name="cam_ring">76dp</dimen>
     <dimen name="cam_panel_end">96dp</dimen>
-    <dimen name="uc_card_elev">2dp</dimen>
+    <dimen name="uc_card_elev">6dp</dimen>
     <dimen name="uc_card_stroke">0dp</dimen>
 </resources>

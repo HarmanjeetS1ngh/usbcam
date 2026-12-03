@@ -321,4 +321,5 @@ Note: earlier `am start` A/B results were polluted when the PC app was running (
 - Settings screen is now 3 cards (Quality / Picture settings / Advanced) with field labels above dropdowns; rows have 36dp icon tiles.
 - Removed: wallpaper colours (DynamicColors, UiPrefs.isDynamic, dyn_* strings, sw_dyn row), the green live gradient (status card = solid desktop ok/err/secondary containers). Theme choice = Auto / Light / Dark (AppCompat night mode, default Auto).
 - Ui.markSegments is now a no-op (no check icon in segments). Service/Streamer/Caps/Control/PC code untouched.
+- M12b: switch drawables use colour resources (uc_switch_thumb_on), softer light-mode card shadow (6dp, low-alpha outline shadow colours), "Check for updates" moved to the 3-dot menu, version line at the bottom of the settings pane.
 - Risks (never compiled): MaterialSwitch thumb/track overrides, TextInputLayout without hint, camera screen colours, font resource names.

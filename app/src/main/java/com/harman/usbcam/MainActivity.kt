@@ -116,7 +116,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var chipUntested: Chip
     private lateinit var swGuard: MaterialSwitch
     private lateinit var swLl: MaterialSwitch
-    private lateinit var btnUpdate: MaterialButton
     private var checking = false
     private var pendingUpdate: Updater.Info? = null
 
@@ -331,7 +330,6 @@ class MainActivity : AppCompatActivity() {
         ddCam = findViewById(R.id.dd_cam); ddRes = findViewById(R.id.dd_res); ddFps = findViewById(R.id.dd_fps); ddBr = findViewById(R.id.dd_br)
         chipZoomed = findViewById(R.id.chip_zoomed); chipUntested = findViewById(R.id.chip_untested)
         swGuard = findViewById(R.id.sw_guard); swLl = findViewById(R.id.sw_ll)
-        btnUpdate = findViewById(R.id.btn_update)
     }
 
     private fun expander(header: View, body: View, arrow: ImageView, open: Boolean, onChange: (Boolean) -> Unit) {
@@ -349,6 +347,7 @@ class MainActivity : AppCompatActivity() {
         toolbar.inflateMenu(R.menu.main_menu)
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                R.id.menu_update -> { checkForUpdate(true); true }
                 R.id.menu_device_info -> {
                     startActivity(Intent(this, DeviceInfoActivity::class.java))
                     true
@@ -431,7 +430,6 @@ class MainActivity : AppCompatActivity() {
             AppCompatDelegate.setDefaultNightMode(m)
         }
         findViewById<TextView>(R.id.update_version).text = getString(R.string.update_version, Updater.installedName(this), Updater.installedCode(this))
-        btnUpdate.setOnClickListener { checkForUpdate(true) }
         findViewById<View>(R.id.btn_reset).setOnClickListener {
             val p = Prefs(this); p.cam = ""; p.w = 0; p.h = 0; p.fps = 0; p.br = 0
             restoreSelection(); fillCam(); fillModes(); fillFps(); fillBr(); changed()
@@ -450,7 +448,7 @@ class MainActivity : AppCompatActivity() {
     private fun checkForUpdate(manual: Boolean) {
         if (checking) return
         checking = true
-        if (manual) { btnUpdate.isEnabled = false; btnUpdate.setText(R.string.update_checking) }
+        if (manual) Snackbar.make(coord, R.string.update_checking, Snackbar.LENGTH_SHORT).setAnchorView(fab).show()
         Thread {
             var failed = false
             val found: Updater.Info? = try { Updater.fetchLatest() } catch (_: Exception) { failed = true; null }
@@ -458,8 +456,6 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 checking = false
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                btnUpdate.isEnabled = true
-                btnUpdate.setText(R.string.update_check)
                 if (found != null && found.code > Updater.installedCode(this)) showUpdateDialog(found)
                 else if (manual) Snackbar.make(coord, if (isFailed) R.string.update_failed else R.string.update_uptodate, Snackbar.LENGTH_LONG).setAnchorView(fab).show()
             }

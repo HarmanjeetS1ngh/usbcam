@@ -120,6 +120,8 @@
     <style name="Widget.UC.Card" parent="Widget.Material3.CardView.Filled">
         <item name="cardBackgroundColor">?attr/colorSurfaceContainerLow</item>
         <item name="cardElevation">@dimen/uc_card_elev</item>
+        <item name="android:outlineSpotShadowColor">#1F000000</item>
+        <item name="android:outlineAmbientShadowColor">#0F000000</item>
         <item name="strokeColor">?attr/colorOutlineVariant</item>
         <item name="strokeWidth">@dimen/uc_card_stroke</item>
         <item name="shapeAppearance">@style/ShapeAppearance.UC.Card</item>
