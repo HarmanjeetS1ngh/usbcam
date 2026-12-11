@@ -217,7 +217,7 @@ static void up_check_async(bool manual) {
         } else {
             ulog("[update] up to date (installed %d)", (int)UCV_BUILD);
             settle();
-            if (manual) up_toast("You're up to date");
+            if (manual) up_toast("You're already up to date");
             g_up.st = UP_IDLE;
         }
     }).detach();

@@ -257,13 +257,13 @@ class CameraActivity : AppCompatActivity() {
                 c.manualExp = false; c.aeLock = false
                 c.ev = c.evMin + p
             }
-            "FOCUS" -> { if (c.minFocus <= 0f) { Toast.makeText(this, R.string.toast_fixed_focus, Toast.LENGTH_SHORT).show(); return }
+            "FOCUS" -> { if (c.minFocus <= 0f) { toast(R.string.toast_fixed_focus); return }
                 c.chooseFocus(CamControls.FM_MANUAL); c.focusDist = c.minFocus * (1f - p / 100f) }
         }
         push(); update()
     }
 
-    private fun noManual() = Toast.makeText(this, R.string.toast_no_manual, Toast.LENGTH_SHORT).show()
+    private fun noManual() = toast(R.string.toast_no_manual)
 
     private fun auto() {
         val c = ctl() ?: return

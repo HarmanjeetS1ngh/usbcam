@@ -105,3 +105,12 @@ class UpdateToast(ctx: Context, private val anchor: View?) : View(ctx) {
         postInvalidateOnAnimation()
     }
 }
+
+/** One toast style for the whole app: shows [msg] in the shared pill toast, added once per activity. */
+fun android.app.Activity.toast(msg: Int, anchor: View? = null) {
+    val root = findViewById<android.view.ViewGroup>(android.R.id.content)
+    var t: UpdateToast? = null
+    for (i in 0 until root.childCount) (root.getChildAt(i) as? UpdateToast)?.let { t = it }
+    val toast = t ?: UpdateToast(this, anchor).also { root.addView(it, android.view.ViewGroup.LayoutParams(-1, -1)) }
+    toast.show(getString(msg), false)
+}

@@ -576,7 +576,7 @@ class MainActivity : AppCompatActivity() {
                 if (done != null) {
                     try { Updater.install(app, done) } catch (_: Exception) { }
                 } else if (!isDestroyed && !cancel.get()) {
-                    Snackbar.make(coord, R.string.update_dl_failed, Snackbar.LENGTH_LONG).setAnchorView(fab).show()
+                    updToast().show(getString(R.string.update_dl_failed), false)
                 }
             }
         }.start()
@@ -669,7 +669,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyNow() {
         save(); dirty = false; updateSummary()
         startForegroundService(Intent(this, UsbCamService::class.java).setAction(UsbCamService.ACTION_APPLY))
-        Snackbar.make(coord, R.string.restarted, Snackbar.LENGTH_SHORT).setAnchorView(fab).show()
+        updToast().show(getString(R.string.restarted), false)
     }
 
     // ---- live status ----

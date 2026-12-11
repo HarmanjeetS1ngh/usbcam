@@ -79,7 +79,7 @@ class DeviceInfoActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.btn_copy).setOnClickListener {
             (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("UsbCam", techText))
-            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show()
+            toast(R.string.copied)
         }
     }
 

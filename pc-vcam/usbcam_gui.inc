@@ -444,7 +444,7 @@ static bool ToggleRow(int icon, const char* label, const char* desc, const char*
     return ch;
 }
 // meter row: 36dp tile; label and value on one line, a 6dp progress bar under them (frac < 0 = no value yet)
-static void MetricRow(int icon, const char* label, const char* value, float frac, const ImVec4& fill) {
+static void MetricRow(int icon, const char* label, const char* value, float frac, const ImVec4& fill, int segs = -1) {   // segs >= 0: four-step signal bars instead of a smooth bar
     const float tile = S(36), gap = S(12), bh = S(6);
     ImVec2 p = ImGui::GetCursorScreenPos();
     float avail = ImGui::GetContentRegionAvail().x;
@@ -457,10 +457,19 @@ static void MetricRow(int icon, const char* label, const char* value, float frac
     DText(dl, f_body, ImVec2(x0, ty + (lh - ls.y) * 0.5f), Cu(g_pal.onSurf), label);
     DText(dl, f_med, ImVec2(x1 - vs.x, ty + (lh - vs.y) * 0.5f), Cu(frac < 0 ? g_pal.onVar : g_pal.onSurf), value);
     float by = floorf(ty + lh + S(6));
-    dl->AddRectFilled(ImVec2(x0, by), ImVec2(x1, by + bh), Cu(Mix(g_pal.high, g_pal.onVar, 0.22f)), bh * 0.5f);
+    ImU32 trk = Cu(Mix(g_pal.high, g_pal.onVar, 0.22f));
+    if (segs >= 0) {   // four rectangles, filled left to right: 4 = strong link, 1 = weak
+        float sg = S(4), sw = (x1 - x0 - 3 * sg) / 4.0f;
+        for (int i = 0; i < 4; i++) {
+            float sx = x0 + i * (sw + sg);
+            dl->AddRectFilled(ImVec2(sx, by), ImVec2(sx + sw, by + bh), i < segs ? Cu(fill) : trk, bh * 0.5f);
+        }
+    } else {
+    dl->AddRectFilled(ImVec2(x0, by), ImVec2(x1, by + bh), trk, bh * 0.5f);
     if (frac > 0.0f) {
         float fw = std::max(bh, (x1 - x0) * std::min(1.0f, frac));
         dl->AddRectFilled(ImVec2(x0, by), ImVec2(x0 + fw, by + bh), Cu(fill), bh * 0.5f);
+    }
     }
     ImGui::Dummy(ImVec2(avail, hh));
 }
@@ -1294,13 +1303,13 @@ static void gui_loop() {
             Gap(IGAP);
             // connection: how much of the requested frame rate really arrives, plus the delay
             if (live && fps > 0.0) {
-                double want = 30.0; JV av;
-                if (!actual.empty() && jparse_all(actual, av) && av.t == 'o' && av.num("fps") > 0) want = av.num("fps");
-                double r = std::min(1.0, fps / want);
-                const char* q = r >= 0.9 ? "Good" : (r >= 0.6 ? "Fair" : "Weak");
-                snprintf(vb, sizeof vb, "%s" SEP "%.0f ms", q, lat);
-                MetricRow(IC_SIGNAL, "Connection", vb, (float)r, r >= 0.9 ? g_pal.pri : (r >= 0.6 ? g_pal.warn : g_pal.err));
-            } else MetricRow(IC_SIGNAL, "Connection", "No video", -1.0f, g_pal.pri);
+                // bars follow the (smoothed) delay: <=150 ms = 4, <=250 = 3, <=400 = 2, slower = 1
+                static double smLat = -1.0; smLat = smLat < 0 ? lat : smLat + (lat - smLat) * 0.04;
+                int bars = smLat <= 150.0 ? 4 : (smLat <= 250.0 ? 3 : (smLat <= 400.0 ? 2 : 1));
+                const char* q = bars >= 3 ? "Good" : (bars == 2 ? "Fair" : "Weak");
+                snprintf(vb, sizeof vb, "%s" SEP "%.0f ms", q, smLat);
+                MetricRow(IC_SIGNAL, "Connection", vb, 1.0f, bars >= 3 ? g_pal.pri : (bars == 2 ? g_pal.warn : g_pal.err), bars);
+            } else MetricRow(IC_SIGNAL, "Connection", "No video", -1.0f, g_pal.pri, 0);
             if (conn && !pj.str("gov").empty()) {
                 Gap(GUT);
                 TextC(f_small, g_pal.warn, pj.str("gov").c_str(), true);
