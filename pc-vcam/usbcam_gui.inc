@@ -841,20 +841,58 @@ static void up_dialog(float ww, float wh) {
     ImGui::PopStyleVar();
     ImGui::EndPopup();
 }
-// short message pill at the bottom of the stage (inverse colours), fades in and out
-static void up_snack(float cx, float yb, float maxw, const std::string& msg, double age, double life) {
-    float tin = (float)std::min(1.0, age / 0.45), tout = (float)std::min(1.0, (life - age) / 0.35);
-    if (tin <= 0.0f || tout <= 0.0f) return;
-    float ein = 1.0f - powf(1.0f - tin, 4.0f), eout = tout * tout * (3.0f - 2.0f * tout);   // ease-out quart in, smoothstep out
-    float a = std::min(ein, eout), sl = std::min(ein, eout);
-    float tw = std::min(TSize(f_med, msg.c_str()).x, maxw);
-    float th = CenterWrap(nullptr, f_med, 0, 0, 0, msg, maxw);
-    float w = (tw + S(40)) * (0.94f + 0.06f * sl), h = th + S(24);
+// Toast pill at the bottom of the stage. Slides up (ease-out quint) when a message arrives, text change = old text blurs out and the new one
+// blur-reveals letter by letter left to right (fake blur: soft ring of faint copies that tightens into the sharp glyph), then slides back down.
+struct SnackSt { std::string cur, old; double t_in = 0, t_txt = 0, t_out = -1, auto_hide = 0; bool open = false; };
+static float sn_clamp(double v) { return (float)std::min(1.0, std::max(0.0, v)); }
+static float sn_ioc(float t) { return t < 0.5f ? 4 * t * t * t : 1 - powf(-2 * t + 2, 3) / 2; }
+static size_t sn_u8(const std::string& s, size_t i) { size_t n = 1; while (i + n < s.size() && ((unsigned char)s[i + n] & 0xC0) == 0x80) n++; return n; }
+static void sn_text(ImDrawList* dl, const std::string& str, float cx, float y, ImVec4 col, double now, double t0, double stg, double dur, bool out) {
+    float x0 = cx - TSize(f_med, str.c_str()).x * 0.5f; int idx = 0;
+    for (size_t i = 0; i < str.size(); idx++) {
+        size_t n = sn_u8(str, i);
+        float p = sn_clamp((now - t0 - idx * stg) / dur);
+        float vis = out ? 1.0f - p : p, e = out ? p : 1.0f - powf(1.0f - p, 3.0f);
+        float r = out ? e * S(3) : (1.0f - e) * S(6);
+        if (vis > 0.001f && str[i] != ' ') {
+            ImVec2 pos(x0 + TSize(f_med, str.substr(0, i).c_str()).x, y);
+            ImVec4 c = col; 
+            if (r > 0.6f) {
+                c.w = col.w * vis * 0.22f;
+                const float dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
+                for (int k = 0; k < 4; k++) DText(dl, f_med, ImVec2(pos.x + dx[k] * r, pos.y + dy[k] * r), Cu(c), str.substr(i, n).c_str());
+                c.w = col.w * vis * 0.45f * (out ? 1.0f : e);
+            } else c.w = col.w * vis;
+            DText(dl, f_med, pos, Cu(c), str.substr(i, n).c_str());
+        }
+        i += n;
+    }
+}
+static void up_snack(SnackSt& s, const std::string* msg, float cx, float yb, double now) {
+    if (msg) {
+        if (msg->empty()) { if (s.open && s.t_out < 0) s.t_out = now; }
+        else {
+            if (!s.open || s.t_out >= 0) { s.old.clear(); s.t_in = now; s.t_out = -1; s.open = true; s.cur = *msg; s.t_txt = now + 0.2; }
+            else if (*msg != s.cur) { s.old = s.cur; s.cur = *msg; s.t_txt = now; }
+            s.auto_hide = msg->rfind("Checking", 0) == 0 ? 0.0 : s.t_txt + (s.old.empty() ? 0.0 : 0.25) + 0.4 + msg->size() * 0.03 + 2.2;
+        }
+    }
+    if (!s.open) return;
+    if (s.auto_hide > 0 && now > s.auto_hide && s.t_out < 0) s.t_out = now;
+    float to = sn_clamp((now - s.t_out) / 0.55);
+    if (s.t_out >= 0 && to >= 1.0f) { s.open = false; return; }
+    float ti = sn_clamp((now - s.t_in) / 0.65), ein = 1.0f - powf(1.0f - ti, 5.0f), eout = s.t_out >= 0 ? sn_ioc(to) : 0.0f;
+    float wn = TSize(f_med, s.cur.c_str()).x, wo = s.old.empty() ? wn : TSize(f_med, s.old.c_str()).x;
+    float k = s.old.empty() ? 1.0f : sn_ioc(sn_clamp((now - s.t_txt) / 0.5)), tw = wo + (wn - wo) * k;
+    float h = TSize(f_med, "Ag").y + S(24), w = tw + S(44), D = h + S(60);
+    float y = yb - h - S(24) + (1.0f - ein) * D + eout * D;
+    float a = std::min(1.0f, ti * 2.5f) * (1.0f - sn_clamp((to - 0.35f) * 1.6f));
     ImVec4 bgc = g_pal.onSurf, fgc = g_pal.surf; bgc.w = a; fgc.w = a;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    float y = yb - h - S(24) + S(14) * (1.0f - sl);   // glides up 14dp and settles
-    dl->AddRectFilled(ImVec2(cx - w * 0.5f, y), ImVec2(cx + w * 0.5f, y + h), Cu(bgc), std::min(h * 0.5f, S(20)));
-    CenterWrap(dl, f_med, cx, y + S(12), Cu(fgc), msg, maxw);
+    dl->AddRectFilled(ImVec2(cx - w * 0.5f, y), ImVec2(cx + w * 0.5f, y + h), Cu(bgc), h * 0.5f);
+    float ty = y + S(12);
+    if (!s.old.empty() && now < s.t_txt + 0.6) sn_text(dl, s.old, cx, ty, fgc, now, s.t_txt, 0.012, 0.22, true);
+    sn_text(dl, s.cur, cx, ty, fgc, now, s.t_txt + (s.old.empty() ? 0.0 : 0.25), 0.03, 0.4, false);
 }
 
 template <class F> static auto imrender(F f, ImDrawData* d, SDL_Renderer* r, int) -> decltype(f(d, r), void()) { f(d, r); }
@@ -984,7 +1022,7 @@ static void gui_loop() {
     g_gui_active = true; g_gui_visible = true;
     { std::string r = up_read_result(); if (!r.empty()) up_toast(r); }   // "Updated to ..." / "The update did not finish"
     int64_t next_auto = now_us() + 6000000;   // first automatic update check 6 s after start, then every 6 hours
-    std::string snack; double snack_t0 = -100.0;
+    SnackSt snack;
 
     while (running && g_run) {
         SDL_Event e;
@@ -1352,8 +1390,7 @@ static void gui_loop() {
         ImGui::End();   // ##bar (root of bar + panel)
 
         up_dialog((float)ww, (float)wh);
-        { std::string m; if (up_take_toast(m)) { snack = m; snack_t0 = ImGui::GetTime(); } }
-        if (!snack.empty() && ImGui::GetTime() - snack_t0 < 4.5) up_snack((sx0 + sx1) * 0.5f, sy1, std::min(520 * sc, sx1 - sx0 - 64 * sc), snack, ImGui::GetTime() - snack_t0, 4.5);
+        { std::string m; bool hn = up_take_toast(m); up_snack(snack, hn ? &m : nullptr, (sx0 + sx1) * 0.5f, sy1, ImGui::GetTime()); }
 
         // ----- status bar: hint on the left -----
         {

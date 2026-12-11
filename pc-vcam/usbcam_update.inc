@@ -1,3 +1,4 @@
+#include <chrono>
 // usbcam_update.inc: in-app update from GitHub Releases, the desktop twin of the phone app's Updater.kt.
 // The Actions workflow (build-vcam.yml) publishes every desktop build as release "desktop-<run number>" with UsbCam-desktop.zip and
 // RELEASE_NOTES_DESKTOP.md as the release text. The run number is compiled in as UCV_BUILD (usbcam_ver.h), so "newer" = a higher number.
@@ -93,12 +94,12 @@ struct UpState {
     std::atomic<int> pct{-1};                              // download progress 0..100, -1 = the download has not started yet
     std::atomic<bool> cancel{false}, open_req{false}, quit{false};
     std::atomic<long long> dismissed{0};                   // build the user already said "Later" to (automatic checks stay quiet about it)
-    std::mutex mu; UpInfo info; std::string err, toast;
+    std::mutex mu; UpInfo info; std::string err, toast; bool toast_new = false;
 };
 static UpState g_up;
 
-static void up_toast(const std::string& s) { std::lock_guard<std::mutex> l(g_up.mu); g_up.toast = s; }
-static bool up_take_toast(std::string& s) { std::lock_guard<std::mutex> l(g_up.mu); if (g_up.toast.empty()) return false; s = g_up.toast; g_up.toast.clear(); return true; }
+static void up_toast(const std::string& s) { std::lock_guard<std::mutex> l(g_up.mu); g_up.toast = s; g_up.toast_new = true; }   // "" = hide the toast
+static bool up_take_toast(std::string& s) { std::lock_guard<std::mutex> l(g_up.mu); if (!g_up.toast_new) return false; s = g_up.toast; g_up.toast_new = false; return true; }
 static std::string up_version_text() { char b[64]; snprintf(b, sizeof b, "%s (build %d)", UCV_VERSION, (int)UCV_BUILD); return b; }
 static std::string up_size_text(long long n) { char b[32]; if (n >= 1048576) snprintf(b, sizeof b, "%.0f MB", (double)n / 1048576.0); else snprintf(b, sizeof b, "%lld KB", n / 1024); return b; }
 
@@ -187,7 +188,14 @@ static void up_check_async(bool manual) {
     if (manual && st == UP_AVAIL) { g_up.open_req = true; return; }   // already know about one: just show it again
     int exp = UP_IDLE;
     if (!g_up.st.compare_exchange_strong(exp, UP_CHECKING)) return;   // busy
+    if (manual) up_toast("Checking for updates...");
     std::thread([manual] {
+        auto t0 = std::chrono::steady_clock::now();
+        auto settle = [&] {   // keep the spinner + "Checking" toast up long enough to be seen, so the transitions can play
+            if (!manual) return;
+            auto el = std::chrono::steady_clock::now() - t0;
+            if (el < std::chrono::milliseconds(1500)) std::this_thread::sleep_for(std::chrono::milliseconds(1500) - el);
+        };
         std::string body;
         std::string err = up_http_get(std::string("https://api.github.com/repos/") + UP_REPO + "/releases?per_page=30", true,
                                       [&](const char* d, size_t n) { body.append(d, n); return body.size() < 4u * 1024 * 1024; }, nullptr);
@@ -195,17 +203,20 @@ static void up_check_async(bool manual) {
         if (err.empty() && !jparse_all(body, j)) err = "unexpected answer from GitHub";
         if (!err.empty()) {
             ulog("[update] check failed: %s", err.c_str());
-            if (manual) up_toast("Couldn't check for updates: " + err);
+            settle();
+            if (manual) up_toast("Couldn't check for updates");
             g_up.st = UP_IDLE;
             return;
         }
         if (up_pick(j, best) && best.build > (long long)UCV_BUILD) {
             ulog("[update] build %lld is available (installed %d)", best.build, (int)UCV_BUILD);
+            settle(); if (manual) up_toast("");
             { std::lock_guard<std::mutex> l(g_up.mu); g_up.info = best; g_up.err.clear(); }
             g_up.st = UP_AVAIL;
             if (manual || best.build != g_up.dismissed.load()) g_up.open_req = true;
         } else {
             ulog("[update] up to date (installed %d)", (int)UCV_BUILD);
+            settle();
             if (manual) up_toast("You're up to date");
             g_up.st = UP_IDLE;
         }

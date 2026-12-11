@@ -507,23 +507,26 @@ class MainActivity : AppCompatActivity() {
 
     // ---- app updates (GitHub Releases) ----
 
+    private var updToastView: UpdateToast? = null
+    private fun updToast(): UpdateToast = updToastView ?: UpdateToast(this, fab).also {
+        (coord as android.view.ViewGroup).addView(it, android.view.ViewGroup.LayoutParams(-1, -1)); updToastView = it
+    }
+
     private fun checkForUpdate(manual: Boolean) {
         if (checking) return
         checking = true
-        val sb = if (manual) Snackbar.make(coord, R.string.update_checking, Snackbar.LENGTH_INDEFINITE).setAnchorView(fab).also { it.show() } else null
+        if (manual) updToast().show(getString(R.string.update_checking), true)
+        val t0 = System.currentTimeMillis()
         Thread {
             var failed = false
             val found: Updater.Info? = try { Updater.fetchLatest() } catch (_: Exception) { failed = true; null }
             val isFailed = failed
+            if (manual) { val left = 1500 - (System.currentTimeMillis() - t0); if (left > 0) try { Thread.sleep(left) } catch (_: InterruptedException) {} }   // let the slide-up and spinner play
             runOnUiThread {
                 checking = false
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                if (found != null && found.code > Updater.installedCode(this)) { sb?.dismiss(); showUpdateDialog(found) }
-                else if (sb != null) {
-                    // same snackbar, text swapped in place, then it slides out: no dismiss/re-show jump
-                    sb.setText(if (isFailed) R.string.update_failed else R.string.update_uptodate)
-                    coord.postDelayed({ sb.dismiss() }, 2800)
-                }
+                if (found != null && found.code > Updater.installedCode(this)) { if (manual) updToast().hide(); showUpdateDialog(found) }
+                else if (manual) updToast().show(getString(if (isFailed) R.string.update_failed_short else R.string.update_uptodate), false)
             }
         }.start()
     }
