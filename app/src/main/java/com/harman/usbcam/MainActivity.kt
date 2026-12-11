@@ -607,7 +607,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateHint() {
         val n = curModes().optJSONObject(modeIdx)?.optString("note") ?: ""
-        chipZoomed.visibility = if (n == "cropped") View.VISIBLE else View.GONE
+        chipZoomed.visibility = View.GONE
         updateSummary()
     }
 

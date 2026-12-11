@@ -153,7 +153,7 @@ static void parse_caps(GuiState& g) {
             snprintf(wh, sizeof wh, "%d\xC3\x97%d", gm.w, gm.h);   // x sign (UTF-8); MUL is defined further down
             std::string nm = x.str("label");
             (void)nm;   // always the plain resolution, never a named one like 1080p in front
-            snprintf(lb, sizeof lb, "%s%s", wh, gm.note == "cropped" ? "  (zoomed in)" : "");
+            snprintf(lb, sizeof lb, "%s", wh);
             gm.label = lb;
             if (const JV* f = x.get("fps")) for (const JV& q : f->a) gm.fps.push_back((int)q.n);
             if (gm.fps.empty()) gm.fps.push_back(30);
@@ -381,6 +381,30 @@ static void Rule() {
 }
 
 // M3 switch, compact: 44x24dp track; the thumb grows and shows a check when on
+// virtual camera on/off runs on a worker thread so the window stays responsive; the switch shows a spinner meanwhile
+static std::atomic<int> g_vbusy{0};   // 0 idle, 1 turning on, 2 turning off
+static std::mutex g_vmu; static bool g_vdone = false, g_vok = false, g_vwant = false; static std::string g_verr;
+static void vcam_toggle_async(bool want) {
+    if (g_vbusy.exchange(want ? 1 : 2) != 0) return;
+    std::thread([want] {
+        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        std::string e; bool ok = vcam_enable(want, e);
+        { std::lock_guard<std::mutex> l(g_vmu); g_vok = ok; g_verr = e; g_vwant = want; g_vdone = true; }
+        CoUninitialize();
+    }).detach();
+}
+static void SwitchBusy(const char* id, bool target) {
+    const float sc = g_sc, w = 52.0f * sc, h = 30.0f * sc, rr = 9.0f * sc;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton(id, ImVec2(w, h));
+    ImGuiID iid = ImGui::GetItemID(); const float t = Anim(iid, target ? 1.0f : 0.0f, 16.0f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Cu(Mix(Mix(g_pal.high, g_pal.onSurf, 0.08f), g_pal.pri, 0.55f * t + 0.25f)), rr);
+    float sq = 20.0f * sc, tx = p.x + 5.0f * sc + (w - 10.0f * sc - sq) * t, ty = p.y + (h - sq) * 0.5f;
+    dl->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + sq, ty + sq), Cu(g_pal.onPri), 6.0f * sc);
+    ImVec2 c(tx + sq * 0.5f, ty + sq * 0.5f); float a0 = (float)ImGui::GetTime() * 7.0f, r = 6.0f * sc;   // spinner arc inside the thumb
+    dl->PathArcTo(c, r, a0, a0 + 4.2f, 20); dl->PathStroke(Cu(g_pal.pri), 0, 2.0f * sc);
+}
 static bool Switch(const char* id, bool* v) {
     const float sc = g_sc, w = 52.0f * sc, h = 30.0f * sc, rr = 9.0f * sc;
     ImVec2 p = ImGui::GetCursorScreenPos();
@@ -410,7 +434,7 @@ static void IconTile(ImDrawList* dl, int icon, ImVec2 p, float sz, int isize, bo
     Ico(dl, icon, ImVec2(p.x + sz * 0.5f, p.y + sz * 0.5f), isize, Cu(strong ? g_pal.onSurf : g_pal.onVar));
 }
 // card header: 44dp tile, title and the state line (2dp apart), optional master switch on the right
-static bool CardHeader(int icon, const char* title, const char* sub, const ImVec4& subc, const char* id, bool* sw, bool en = true) {
+static bool CardHeader(int icon, const char* title, const char* sub, const ImVec4& subc, const char* id, bool* sw, bool en = true, int busy = 0) {
     const float tile = S(44), gap = S(12), swW = S(52);
     ImVec2 p = ImGui::GetCursorScreenPos();
     float avail = ImGui::GetContentRegionAvail().x;
@@ -426,7 +450,7 @@ static bool CardHeader(int icon, const char* title, const char* sub, const ImVec
     if (sw) {
         ImGui::SetCursorScreenPos(ImVec2(p.x + avail - swW, p.y + (hh - S(30)) * 0.5f));
         ImGui::BeginDisabled(!en);
-        ch = Switch(id, sw);
+        if (busy) SwitchBusy(id, busy == 1); else ch = Switch(id, sw);
         ImGui::EndDisabled();
     }
     ImGui::SetCursorScreenPos(p);
@@ -1183,32 +1207,6 @@ static void gui_loop() {
             };
             ImVec2 bp((float)ww - mg - bs, cy - bs * 0.5f);
             ImVec2 bpl(bp.x - bs - 8 * sc, bp.y), bmi(bpl.x - bs - 8 * sc, bp.y);
-            ImVec2 bup(bmi.x - bs - 8 * sc, bp.y);
-            // updates: refresh icon (spins while checking); turns into a filled download button when a newer build is waiting (tab order: update, A-, A+, theme)
-            {
-                int ust = g_up.st.load();
-                bool uav = ust == UP_AVAIL, ubusy = ust == UP_CHECKING || ust == UP_DOWNLOADING || ust == UP_APPLYING;
-                ImGui::SetCursorScreenPos(bup);
-                bool upr = ImGui::InvisibleButton("##update", ImVec2(bs, bs));
-                bool uhv = ImGui::IsItemHovered();
-                if (uhv) {
-                    std::string tip;
-                    if (uav) { std::lock_guard<std::mutex> l(g_up.mu); char b[64]; snprintf(b, sizeof b, "Update available (build %lld)", g_up.info.build); tip = b; }
-                    else if (ust == UP_CHECKING) tip = "Checking for updates...";
-                    else if (ubusy) tip = "Updating...";
-                    else tip = "Check for updates" SEP "Timbra " + up_version_text();
-                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                    ImGui::PushFont(f_small); ImGui::SetTooltip("%s", tip.c_str()); ImGui::PopFont();
-                }
-                ImVec4 ubg = uav ? g_pal.pri : g_pal.secC, ufg = uav ? g_pal.onPri : g_pal.onSecC;
-                ImVec2 uc(bup.x + bs * 0.5f, bup.y + bs * 0.5f);
-                dl->AddCircleFilled(uc, bs * 0.5f, Cu(uhv && !ubusy ? Mix(ubg, ufg, 0.10f) : ubg), 32);
-                if (uav) Ico(dl, IC_DOWNLOAD, uc, IS_ROW, Cu(ufg));
-                else IcoRot(dl, IC_REFRESH, uc, IS_ROW, Cu(ufg), ust == UP_CHECKING ? (float)ImGui::GetTime() * 6.0f : 0.0f);
-                FocusRing(dl, bup, ImVec2(bup.x + bs, bup.y + bs), bs * 0.5f);
-                if (upr && !ubusy) { if (uav) g_up.open_req = true; else up_check_async(true); }
-            }
-
             if (tbtn("##tminus", bmi, gs.s.tsz > 0, "Smaller text", "A-", false)) gs.s.tsz--;
             if (tbtn("##tplus", bpl, gs.s.tsz < 3, "Larger text", "A+", false)) gs.s.tsz++;
             if (tbtn("##theme", bp, true, gs.s.light ? "Switch to dark theme" : "Switch to light theme", "", true)) {
@@ -1224,7 +1222,7 @@ static void gui_loop() {
             else if (kind == 2) cdot = g_pal.warn;
             else if (kind == 3) cdot = g_pal.err;
             float cw = ChipWidth(title.c_str());
-            float room = bup.x - 12 * sc - lx;
+            float room = bmi.x - 12 * sc - lx;
             std::string ct = title;
             if (cw > room && ct.size() > 14) ct = ct.substr(0, 12) + "...";
             ChipAt(dl, lx + ChipWidth(ct.c_str()), cy, ct.c_str(), cbg, cfg, cdot);
@@ -1256,20 +1254,22 @@ static void gui_loop() {
         CardBegin("##vcam");
         {
             bool v = g_vcam_on.load();
+            if (g_vbusy.load() && [&] { std::lock_guard<std::mutex> l(g_vmu); return g_vdone; }()) {   // worker finished: apply the result
+                std::lock_guard<std::mutex> l(g_vmu);
+                vcam_msg = g_vok ? std::string() : g_verr; gs.s.vcam = g_vok ? g_vwant : false; settings_save(gs.s);
+                g_vdone = false; g_vbusy = 0; v = g_vcam_on.load();
+            }
+            int vb = g_vbusy.load();
             std::string vsub; const ImVec4* vcol = &g_pal.onVar;
             bool hint = false;
             if (!g_vcam_supported) { vsub = g_vcam_why; vcol = &g_pal.err; }
             else if (!vcam_msg.empty()) { vsub = vcam_msg; vcol = &g_pal.err; }
+            else if (vb) { vsub = vb == 1 ? "Turning on..." : "Turning off..."; }
             else if (g_vcam_on.load()) {
                 if (consumer_recent(2000)) { vsub = "In use by an app"; vcol = &g_pal.ok; }
                 else { vsub = "On" SEP "ready for your apps"; hint = true; }
             } else vsub = "Off";
-            if (CardHeader(IC_VIDEO, "Virtual camera", vsub.c_str(), *vcol, "##vc", &v, g_vcam_supported)) {
-                std::string err; bool ok = vcam_enable(v, err);
-                vcam_msg = ok ? std::string() : err;
-                gs.s.vcam = ok ? v : false;
-                settings_save(gs.s);
-            }
+            if (CardHeader(IC_VIDEO, "Virtual camera", vsub.c_str(), *vcol, "##vc", &v, g_vcam_supported, vb)) vcam_toggle_async(v);
             Rule();
             bool mir = g_mirror.load() != 0;
             if (ToggleRow(IC_FLIP, "Mirror picture", "Flip left to right", "##mir", &mir)) {
