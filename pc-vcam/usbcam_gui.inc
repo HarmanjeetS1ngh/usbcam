@@ -237,6 +237,15 @@ static void adopt_sel(GuiState& g, const std::string& pst, double now) {
 #define DEG "\xC2\xB0"
 #include "usbcam_icon.h"
 #include "usbcam_lucide.h"
+// OBS detection: checked about every 2 s (cheap process snapshot)
+static bool obs_is_open() {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W pe = {}; pe.dwSize = sizeof pe; bool found = false;
+    for (BOOL ok = Process32FirstW(snap, &pe); ok && !found; ok = Process32NextW(snap, &pe))
+        found = _wcsicmp(pe.szExeFile, L"obs64.exe") == 0 || _wcsicmp(pe.szExeFile, L"obs32.exe") == 0;
+    CloseHandle(snap); return found;
+}
 #include "usbcam_update.inc"   // update check from GitHub Releases (logic only; the dialog is drawn below)
 
 // Every text/background pair below is >= 4.5:1 and every control outline >= 3:1 (WCAG AA), in both themes.
@@ -1401,9 +1410,17 @@ static void gui_loop() {
         up_dialog((float)ww, (float)wh);
         { std::string m; bool hn = up_take_toast(m); up_snack(snack, hn ? &m : nullptr, (sx0 + sx1) * 0.5f, sy1, ImGui::GetTime()); }
 
+        // OBS and Timbra can't share the camera: tell the user once when OBS opens, and keep a hint in the status bar
+        static bool obsOpen = false; static double obsT = -10.0;
+        if (ImGui::GetTime() - obsT > 2.0) {
+            obsT = ImGui::GetTime(); bool o = obs_is_open();
+            if (o && !obsOpen) up_toast("OBS is open. To see the camera in OBS, close Timbra.");
+            obsOpen = o;
+        }
         // ----- status bar: hint on the left -----
         {
-            const char* hint = "Minimise to keep the camera running. Closing this window turns it off.";
+            const char* hint = obsOpen ? "OBS is open: close Timbra to see the camera in OBS."
+                                       : "Minimise to keep the camera running. Closing this window turns it off.";
             float ty = (float)wh - statH + (statH - TSize(f_small, hint).y) * 0.5f;
             float rw = 0.0f;
             float hw = TSize(f_small, hint).x;

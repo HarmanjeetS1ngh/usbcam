@@ -90,10 +90,13 @@ class UpdateToast(ctx: Context, private val anchor: View?) : View(ctx) {
         val k = if (old.isEmpty()) 1f else ioc(cl((n - tTxt) / 0.5))
         val fm = tp.fontMetrics
         val h = (fm.descent - fm.ascent) + 24 * dp; val w = wo + (wn - wo) * k + 44 * dp; val d = h + 60 * dp
-        val restBottom = (anchor?.takeIf { it.height > 0 }?.top?.toFloat() ?: (height - 16 * dp)) - 12 * dp
+        val cx = width / 2f
+        // only sit above the anchor (the FAB) when the pill would really overlap it sideways; on wide landscape screens it stays at the bottom
+        val an = anchor?.takeIf { it.height > 0 && it.visibility == VISIBLE }
+        val clash = an != null && an.left < cx + w / 2 + 12 * dp && an.right > cx - w / 2 - 12 * dp
+        val restBottom = (if (clash) an!!.top.toFloat() - 12 * dp else height - 16 * dp - (an?.let { 0f } ?: 0f))
         val top = restBottom - h + (1f - ein) * d + eout * d
         val a = min(1f, ti * 2.5f) * (1f - cl(((to - 0.35f) * 1.6f).toDouble()))
-        val cx = width / 2f
         val onS = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface)
         val sf = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurface)
         bg.color = (onS and 0xFFFFFF) or ((a * 255).toInt() shl 24)
