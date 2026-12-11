@@ -879,7 +879,7 @@ static void up_snack(SnackSt& s, const std::string* msg, float cx, float yb, dou
     }
     if (!s.open) return;
     if (s.auto_hide > 0 && now > s.auto_hide && s.t_out < 0) s.t_out = now;
-    float to = sn_clamp((now - s.t_out) / 0.55);
+    float to = s.t_out >= 0 ? sn_clamp((now - s.t_out) / 0.55) : 0.0f;
     if (s.t_out >= 0 && to >= 1.0f) { s.open = false; return; }
     float ti = sn_clamp((now - s.t_in) / 0.65), ein = 1.0f - powf(1.0f - ti, 5.0f), eout = s.t_out >= 0 ? sn_ioc(to) : 0.0f;
     float wn = TSize(f_med, s.cur.c_str()).x, wo = s.old.empty() ? wn : TSize(f_med, s.old.c_str()).x;
