@@ -505,6 +505,11 @@ static void session() {
     st += "}";
     if (!ctl_cmd(ctl, st, r) || r.find("\"ok\":true") == std::string::npos) {
         ulog("[phone] start refused: %s", r.c_str());
+        if (r.find("\"busy\"") != std::string::npos || r.find("in use by another app") != std::string::npos) {
+            // OBS (or another Timbra window) is already receiving this phone camera: wait quietly instead of taking it over
+            set_status("camera in use by another app", "The phone camera is used by OBS. Use one at a time: close the Timbra window to use OBS, or remove the Timbra source from OBS to use the virtual camera.");
+            closesocket(ctl); sleep_ms(4000); return;
+        }
         if (r.find("switched off") != std::string::npos) set_status("phone camera is switched off", "The camera is switched off in the Timbra app");
         else set_status("phone refused start", "The phone did not start the camera");
         closesocket(ctl); sleep_ms(1500); return;

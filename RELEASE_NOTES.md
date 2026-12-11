@@ -1,2 +1,2 @@
-- 🎨 Theme switching fixed: Dark ⇄ Light ⇄ Auto now always applies, keeps your scroll position, and is faster
-- 🔄 Update check now finds the newest build and can install it
+- 🔄 "Check for updates" now shows which build you have and the newest one on GitHub
+- 🎥 Only one PC app can use the phone camera at a time: a second app no longer kicks the first one off

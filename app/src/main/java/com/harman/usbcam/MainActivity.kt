@@ -519,7 +519,10 @@ class MainActivity : AppCompatActivity() {
                 checking = false
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 if (found != null && found.code > Updater.installedCode(this)) showUpdateDialog(found)
-                else if (manual) Snackbar.make(coord, if (isFailed) R.string.update_failed else R.string.update_uptodate, Snackbar.LENGTH_LONG).setAnchorView(fab).show()
+                else if (manual) {
+                    val msg = if (isFailed) getString(R.string.update_failed) else getString(R.string.update_uptodate_detail, Updater.installedCode(this), found?.code?.toString() ?: "none found")
+                    Snackbar.make(coord, msg, Snackbar.LENGTH_LONG).setAnchorView(fab).show()
+                }
             }
         }.start()
     }

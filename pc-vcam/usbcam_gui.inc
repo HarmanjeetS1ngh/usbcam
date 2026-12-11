@@ -867,6 +867,7 @@ static int status_view(bool live, const std::string& s, std::string& title) {
     if (s.rfind("decoder open failed", 0) == 0) { title = "Decoder failed"; return 3; }
     if (s.rfind("phone refused", 0) == 0) { title = "Phone refused to start"; return 3; }
     if (s.rfind("phone camera is switched off", 0) == 0) { title = "Phone camera is off"; return 2; }
+    if (s.rfind("camera in use by another app", 0) == 0) { title = "Camera in use (OBS?)"; return 2; }
     if (s.rfind("idle", 0) == 0) { title = "Idle"; return 0; }
     if (s.rfind("connection lost", 0) == 0) { title = "Reconnecting"; return 2; }
     if (s.rfind("starting", 0) == 0 || s.rfind("streaming", 0) == 0 || s.rfind("restarting", 0) == 0) { title = "Connecting..."; return 2; }

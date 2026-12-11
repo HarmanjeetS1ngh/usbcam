@@ -206,7 +206,7 @@ static void up_check_async(bool manual) {
             if (manual || best.build != g_up.dismissed.load()) g_up.open_req = true;
         } else {
             ulog("[update] up to date (installed %d)", (int)UCV_BUILD);
-            if (manual) up_toast("You're up to date" SEP + up_version_text());
+            if (manual) up_toast("You're up to date" SEP + up_version_text() + (best.build > 0 ? SEP "newest on GitHub: build " + std::to_string(best.build) : std::string(SEP "no desktop release found")));
             g_up.st = UP_IDLE;
         }
     }).detach();

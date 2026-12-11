@@ -242,6 +242,9 @@ class UsbCamService : Service() {
             }
             "start" -> {
                 if (!camEnabled) return@synchronized JSONObject().put("ok", false).put("err", "camera is switched off on the phone")
+                // another PC app (OBS plugin / Timbra desktop) is already receiving: do not replace its stream, that made both fight (live, idle, live...)
+                if (streamer?.clientConnected == true && !req.optBoolean("force", false))
+                    return@synchronized JSONObject().put("ok", false).put("busy", true).put("err", "camera in use by another app")
                 val d = baseDefault()
                 val w = req.optInt("w", d.getInt("w")); val h = req.optInt("h", d.getInt("h"))
                 val fps = req.optInt("fps", d.getInt("fps"))

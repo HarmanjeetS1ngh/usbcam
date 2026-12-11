@@ -1,1 +1,2 @@
-- Small fixes
+- 🎥 Fixed the Connected / Idle / Live flicker when OBS and Timbra are open together. Timbra now says "Camera in use" instead of fighting over the phone
+- 🔄 "Check for updates" now shows the installed build and the newest build on GitHub
