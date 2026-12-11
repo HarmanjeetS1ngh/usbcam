@@ -843,14 +843,16 @@ static void up_dialog(float ww, float wh) {
 }
 // short message pill at the bottom of the stage (inverse colours), fades in and out
 static void up_snack(float cx, float yb, float maxw, const std::string& msg, double age, double life) {
-    float a = (float)std::min(1.0, std::min(age / 0.15, (life - age) / 0.30));
-    if (a <= 0.0f) return;
+    float tin = (float)std::min(1.0, age / 0.45), tout = (float)std::min(1.0, (life - age) / 0.35);
+    if (tin <= 0.0f || tout <= 0.0f) return;
+    float ein = 1.0f - powf(1.0f - tin, 4.0f), eout = tout * tout * (3.0f - 2.0f * tout);   // ease-out quart in, smoothstep out
+    float a = std::min(ein, eout), sl = std::min(ein, eout);
     float tw = std::min(TSize(f_med, msg.c_str()).x, maxw);
     float th = CenterWrap(nullptr, f_med, 0, 0, 0, msg, maxw);
-    float w = tw + S(40), h = th + S(24);
+    float w = (tw + S(40)) * (0.94f + 0.06f * sl), h = th + S(24);
     ImVec4 bgc = g_pal.onSurf, fgc = g_pal.surf; bgc.w = a; fgc.w = a;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    float y = yb - h - S(24) * (2.0f - a);   // rises 24dp while it appears
+    float y = yb - h - S(24) + S(14) * (1.0f - sl);   // glides up 14dp and settles
     dl->AddRectFilled(ImVec2(cx - w * 0.5f, y), ImVec2(cx + w * 0.5f, y + h), Cu(bgc), std::min(h * 0.5f, S(20)));
     CenterWrap(dl, f_med, cx, y + S(12), Cu(fgc), msg, maxw);
 }

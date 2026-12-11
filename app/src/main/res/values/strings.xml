@@ -80,7 +80,6 @@
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>
     <string name="update_uptodate">Timbra is up to date.</string>
-    <string name="update_uptodate_detail">Timbra is up to date. Installed: build %1$d. Newest on GitHub: build %2$s.</string>
     <string name="update_failed">Couldn’t check for updates. Check your internet connection and try again.</string>
     <string name="update_title">Update available</string>
     <string name="update_msg">%1$s\n\nYou have: %2$s\n\nWhat’s new\n%3$s</string>

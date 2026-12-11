@@ -510,7 +510,7 @@ class MainActivity : AppCompatActivity() {
     private fun checkForUpdate(manual: Boolean) {
         if (checking) return
         checking = true
-        if (manual) Snackbar.make(coord, R.string.update_checking, Snackbar.LENGTH_SHORT).setAnchorView(fab).show()
+        val sb = if (manual) Snackbar.make(coord, R.string.update_checking, Snackbar.LENGTH_INDEFINITE).setAnchorView(fab).also { it.show() } else null
         Thread {
             var failed = false
             val found: Updater.Info? = try { Updater.fetchLatest() } catch (_: Exception) { failed = true; null }
@@ -518,10 +518,11 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 checking = false
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                if (found != null && found.code > Updater.installedCode(this)) showUpdateDialog(found)
-                else if (manual) {
-                    val msg = if (isFailed) getString(R.string.update_failed) else getString(R.string.update_uptodate_detail, Updater.installedCode(this), found?.code?.toString() ?: "none found")
-                    Snackbar.make(coord, msg, Snackbar.LENGTH_LONG).setAnchorView(fab).show()
+                if (found != null && found.code > Updater.installedCode(this)) { sb?.dismiss(); showUpdateDialog(found) }
+                else if (sb != null) {
+                    // same snackbar, text swapped in place, then it slides out: no dismiss/re-show jump
+                    sb.setText(if (isFailed) R.string.update_failed else R.string.update_uptodate)
+                    coord.postDelayed({ sb.dismiss() }, 2800)
                 }
             }
         }.start()
