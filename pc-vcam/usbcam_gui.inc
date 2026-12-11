@@ -1207,6 +1207,33 @@ static void gui_loop() {
             };
             ImVec2 bp((float)ww - mg - bs, cy - bs * 0.5f);
             ImVec2 bpl(bp.x - bs - 8 * sc, bp.y), bmi(bpl.x - bs - 8 * sc, bp.y);
+            ImVec2 bup(bmi.x - bs - 8 * sc, bp.y);
+            // updates: refresh icon (spins while checking; the toast gives the feedback, so no tooltip then); turns into a filled download button when a newer build is waiting
+            {
+                int ust = g_up.st.load();
+                bool uav = ust == UP_AVAIL, ubusy = ust == UP_CHECKING || ust == UP_DOWNLOADING || ust == UP_APPLYING;
+                ImGui::SetCursorScreenPos(bup);
+                bool upr = ImGui::InvisibleButton("##update", ImVec2(bs, bs));
+                bool uhv = ImGui::IsItemHovered();
+                if (uhv) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    if (ust != UP_CHECKING) {
+                        std::string tip;
+                        if (uav) { std::lock_guard<std::mutex> l(g_up.mu); char b[64]; snprintf(b, sizeof b, "Update available (build %lld)", g_up.info.build); tip = b; }
+                        else if (ubusy) tip = "Updating...";
+                        else tip = "Check for updates" SEP "Timbra " + up_version_text();
+                        ImGui::PushFont(f_small); ImGui::SetTooltip("%s", tip.c_str()); ImGui::PopFont();
+                    }
+                }
+                ImVec4 ubg = uav ? g_pal.pri : g_pal.secC, ufg = uav ? g_pal.onPri : g_pal.onSecC;
+                ImVec2 uc(bup.x + bs * 0.5f, bup.y + bs * 0.5f);
+                dl->AddCircleFilled(uc, bs * 0.5f, Cu(uhv && !ubusy ? Mix(ubg, ufg, 0.10f) : ubg), 32);
+                if (uav) Ico(dl, IC_DOWNLOAD, uc, IS_ROW, Cu(ufg));
+                else IcoRot(dl, IC_REFRESH, uc, IS_ROW, Cu(ufg), ust == UP_CHECKING ? (float)ImGui::GetTime() * 6.0f : 0.0f);
+                FocusRing(dl, bup, ImVec2(bup.x + bs, bup.y + bs), bs * 0.5f);
+                if (upr && !ubusy) { if (uav) g_up.open_req = true; else up_check_async(true); }
+            }
+
             if (tbtn("##tminus", bmi, gs.s.tsz > 0, "Smaller text", "A-", false)) gs.s.tsz--;
             if (tbtn("##tplus", bpl, gs.s.tsz < 3, "Larger text", "A+", false)) gs.s.tsz++;
             if (tbtn("##theme", bp, true, gs.s.light ? "Switch to dark theme" : "Switch to light theme", "", true)) {
@@ -1222,7 +1249,7 @@ static void gui_loop() {
             else if (kind == 2) cdot = g_pal.warn;
             else if (kind == 3) cdot = g_pal.err;
             float cw = ChipWidth(title.c_str());
-            float room = bmi.x - 12 * sc - lx;
+            float room = bup.x - 12 * sc - lx;
             std::string ct = title;
             if (cw > room && ct.size() > 14) ct = ct.substr(0, 12) + "...";
             ChipAt(dl, lx + ChipWidth(ct.c_str()), cy, ct.c_str(), cbg, cfg, cdot);
