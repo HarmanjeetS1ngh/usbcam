@@ -1,3 +1,1 @@
-- 🎯 Microphone sync now corrects itself for the camera shutter, so the voice matches the lips without fine tuning (your old fine tune was reset to 0)
-- 🎚️ New waveform icon for Microphone level
-- ✂️ Shorter, cleaner Microphone sync text
+- 🎛️ New hardware-style toggle switches: sunken track, orange LED glow when on, raised metal key with grip

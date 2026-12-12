@@ -400,17 +400,67 @@ static void vcam_toggle_async(bool want) {
         CoUninitialize();
     }).detach();
 }
-static void SwitchBusy(const char* id, bool target) {
+// hardware-style rocker switch: recessed track with an LED glow when on, raised metal key with bevel and grip, I / O mark (52x30dp)
+static void SwitchGfx(ImDrawList* dl, ImVec2 p, float t, float hv, bool spin) {
     const float sc = g_sc, w = 52.0f * sc, h = 30.0f * sc, rr = 9.0f * sc;
+    const bool lt = IsLight();
+    const ImVec4 blk(0, 0, 0, 1), wht(1, 1, 1, 1);
+    auto A = [](ImVec4 c, float a) { c.w = a; return c; };
+    // LED glow around the track (fades in with t)
+    for (int k = 3; k >= 1; k--)
+        dl->AddRect(ImVec2(p.x - k * sc, p.y - k * sc), ImVec2(p.x + w + k * sc, p.y + h + k * sc), Cu(A(g_pal.pri, (lt ? 0.20f : 0.28f) * t / (float)k)), rr + k * sc, 0, sc);
+    // recessed track
+    ImVec4 offc = lt ? Mix(g_pal.stage, g_pal.outl, 0.12f) : Mix(g_pal.stage, g_pal.high, 0.25f + 0.15f * hv);
+    ImVec4 onc = Mix(g_pal.pri, blk, lt ? 0.0f : 0.25f);
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Cu(Mix(offc, onc, t)), rr);
+    // inner shadow along the top edge (the track is sunk into the card)
+    dl->AddRectFilledMultiColor(ImVec2(p.x + rr * 0.6f, p.y + sc), ImVec2(p.x + w - rr * 0.6f, p.y + h * 0.5f),
+        Cu(A(blk, lt ? 0.22f : 0.55f)), Cu(A(blk, lt ? 0.22f : 0.55f)), Cu(A(blk, 0.0f)), Cu(A(blk, 0.0f)));
+    // outline: grey when off (>= 3:1), bright rim when on
+    ImVec4 o = Mix(g_pal.outl, Mix(g_pal.pri, wht, 0.25f), t);
+    dl->AddRect(ImVec2(p.x + 0.5f * sc, p.y + 0.5f * sc), ImVec2(p.x + w - 0.5f * sc, p.y + h - 0.5f * sc), Cu(o), rr, 0, 1.5f * sc);
+    // key geometry
+    const float tw = (24.0f + 2.0f * hv) * sc, th = 22.0f * sc;
+    const float tx = floorf(p.x + 4.0f * sc + (w - 8.0f * sc - tw) * t), ty = floorf(p.y + (h - th) * 0.5f), kr = 6.0f * sc;
+    // I / O mark on the free side of the track
+    if (t > 0.02f) { float x = p.x + 4.0f * sc + 8.0f * sc; dl->AddRectFilled(ImVec2(x, p.y + h * 0.5f - 5.0f * sc), ImVec2(x + 2.0f * sc, p.y + h * 0.5f + 5.0f * sc), Cu(A(Mix(g_pal.pri, wht, 0.85f), t)), sc); }
+    if (t < 0.98f) dl->AddCircle(ImVec2(p.x + w - 12.0f * sc, p.y + h * 0.5f), 3.6f * sc, Cu(A(g_pal.outl, 1.0f - t)), 16, 1.6f * sc);
+    // drop shadow under the key
+    for (int k = 3; k >= 1; k--)
+        dl->AddRectFilled(ImVec2(tx - 0.5f * sc * k, ty + sc * (0.5f + k * 0.8f)), ImVec2(tx + tw + 0.5f * sc * k, ty + th + sc * (0.5f + k * 0.8f)), Cu(A(blk, (lt ? 0.10f : 0.22f))), kr + k * 0.5f * sc);
+    // key body: vertical metal gradient, drawn as clipped slices of the same rounded rectangle
+    ImVec4 top = lt ? Hx(0xFFFFFF) : Mix(g_pal.outl, wht, 0.42f + 0.12f * hv), bot = lt ? Hx(0xCFCFCF) : Mix(g_pal.outl, blk, 0.38f);
+    const int N = 8;
+    for (int i = 0; i < N; i++) {
+        float y0 = ty + th * i / N, y1 = ty + th * (i + 1) / N;
+        dl->PushClipRect(ImVec2(tx - sc, y0), ImVec2(tx + tw + sc, y1 + (i == N - 1 ? sc : 0.0f)), true);
+        dl->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + tw, ty + th), Cu(Mix(top, bot, (float)i / (N - 1))), kr);
+        dl->PopClipRect();
+    }
+    // bevel: light edge on top, dark edge at the bottom
+    dl->PushClipRect(ImVec2(tx - sc, ty), ImVec2(tx + tw + sc, ty + 2.0f * sc), true);
+    dl->AddRect(ImVec2(tx + 0.5f * sc, ty + 0.5f * sc), ImVec2(tx + tw - 0.5f * sc, ty + th - 0.5f * sc), Cu(A(wht, lt ? 0.9f : 0.45f)), kr, 0, sc);
+    dl->PopClipRect();
+    dl->PushClipRect(ImVec2(tx - sc, ty + th - 2.0f * sc), ImVec2(tx + tw + sc, ty + th + sc), true);
+    dl->AddRect(ImVec2(tx + 0.5f * sc, ty + 0.5f * sc), ImVec2(tx + tw - 0.5f * sc, ty + th - 0.5f * sc), Cu(A(blk, lt ? 0.28f : 0.5f)), kr, 0, sc);
+    dl->PopClipRect();
+    if (spin) {
+        ImVec2 c(tx + tw * 0.5f, ty + th * 0.5f); float a0 = (float)ImGui::GetTime() * 7.0f;
+        dl->PathArcTo(c, 6.0f * sc, a0, a0 + 4.2f, 20); dl->PathStroke(Cu(g_pal.pri), 0, 2.0f * sc);
+    } else {   // engraved grip lines
+        for (int k = -1; k <= 1; k++) {
+            float x = floorf(tx + tw * 0.5f + k * 3.5f * sc), y0 = ty + th * 0.30f, y1 = ty + th * 0.70f;
+            dl->AddLine(ImVec2(x, y0), ImVec2(x, y1), Cu(A(blk, lt ? 0.30f : 0.50f)), sc);
+            dl->AddLine(ImVec2(x + sc, y0), ImVec2(x + sc, y1), Cu(A(wht, lt ? 0.9f : 0.28f)), sc);
+        }
+    }
+}
+static void SwitchBusy(const char* id, bool target) {
+    const float sc = g_sc, w = 52.0f * sc, h = 30.0f * sc;
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton(id, ImVec2(w, h));
     ImGuiID iid = ImGui::GetItemID(); const float t = Anim(iid, target ? 1.0f : 0.0f, 16.0f);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Cu(Mix(Mix(g_pal.high, g_pal.onSurf, 0.08f), g_pal.pri, 0.55f * t + 0.25f)), rr);
-    float sq = 20.0f * sc, tx = p.x + 5.0f * sc + (w - 10.0f * sc - sq) * t, ty = p.y + (h - sq) * 0.5f;
-    dl->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + sq, ty + sq), Cu(g_pal.onPri), 6.0f * sc);
-    ImVec2 c(tx + sq * 0.5f, ty + sq * 0.5f); float a0 = (float)ImGui::GetTime() * 7.0f, r = 6.0f * sc;   // spinner arc inside the thumb
-    dl->PathArcTo(c, r, a0, a0 + 4.2f, 20); dl->PathStroke(Cu(g_pal.pri), 0, 2.0f * sc);
+    SwitchGfx(ImGui::GetWindowDrawList(), p, t, 0.0f, true);
 }
 static bool Switch(const char* id, bool* v) {
     const float sc = g_sc, w = 52.0f * sc, h = 30.0f * sc, rr = 9.0f * sc;
@@ -421,17 +471,8 @@ static bool Switch(const char* id, bool* v) {
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     ImGuiID iid = ImGui::GetItemID();
     const float t = Anim(iid, *v ? 1.0f : 0.0f, 16.0f), hv = Anim(iid ^ 0x77u, hov ? 1.0f : 0.0f, 14.0f);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImVec4 off = Mix(g_pal.high, g_pal.onSurf, 0.08f * hv);
-    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Cu(Mix(off, g_pal.pri, t)), rr);   // rounded rectangle track
-    if (t < 0.98f) {
-        ImVec4 o = g_pal.outl; o.w = 1.0f - t;
-        dl->AddRect(ImVec2(p.x + sc, p.y + sc), ImVec2(p.x + w - sc, p.y + h - sc), Cu(o), rr, 0, 2.0f * sc);
-    }
-    float sq = (18.0f + 3.0f * t) * sc;   // rounded square thumb, grows a little when on / hovered
-    float tx = p.x + 5.0f * sc + (w - 10.0f * sc - sq) * t, ty = p.y + (h - sq) * 0.5f;
-    dl->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + sq, ty + sq), Cu(Mix(g_pal.outl, g_pal.onPri, t)), 6.0f * sc);
-    FocusRing(dl, p, ImVec2(p.x + w, p.y + h), rr);
+    SwitchGfx(ImGui::GetWindowDrawList(), p, t, hv, false);
+    FocusRing(ImGui::GetWindowDrawList(), p, ImVec2(p.x + w, p.y + h), rr);
     return ch;
 }
 // ---- card building blocks. Hierarchy: title 20 semibold > row label 18 regular > description 16 muted; icons always neutral, inside a tonal tile ----

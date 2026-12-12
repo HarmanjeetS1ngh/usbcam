@@ -359,3 +359,6 @@ Problem: video reaches the apps ~90 ms (S22) to ~300 ms (Realme 7) after exposur
 - `sync_ver` in app.ini: below 2 resets `mic_trim` to 0 once (otherwise the old -20 would be applied twice). Fine tune buttons stay for residual error.
 - New icon IC_WAVE (lucide audio-lines, IC_N 18) for the Microphone level row; mic icon stays on the card header. Texts shortened.
 - NOTE: the uploaded zip had NO phone-microphone code (no AudioRecord); only the PC mic path exists. Phone mic (same CLOCK_MONOTONIC pts as video = exact sync) is still the idea if the sensor offset is not enough.
+
+## M20 Toggle switch redesign (usbcam_gui.inc `SwitchGfx`; desktop only) - UNBUILT, NOT RUN
+- Switch/SwitchBusy now share `SwitchGfx`: recessed track with top inner shadow, LED glow (pri colour, 3 rings) when on, I / O mark, raised metal key (8-slice gradient, bevel, drop shadow, engraved grip lines; spinner while busy). Same 52x30dp footprint and API. Both themes handled via IsLight(). Phone app untouched.

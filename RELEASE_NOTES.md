@@ -1,1 +1,1 @@
-- 📡 Sends the camera shutter time to the PC so the microphone sync can be exact
+- Small fixes
