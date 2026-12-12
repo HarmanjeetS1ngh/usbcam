@@ -1,1 +1,1 @@
-- 🎛️ Toggle switches polished: no size change on hover, edge-to-edge shading, new scanning-light loading animation
+- 🎛️ Toggle switches redrawn in higher quality: smooth gradients, glossy machined key, soft shadow and glow

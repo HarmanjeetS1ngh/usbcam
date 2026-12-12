@@ -365,3 +365,6 @@ Problem: video reaches the apps ~90 ms (S22) to ~300 ms (Realme 7) after exposur
 
 ## M20b Toggle fixes (SwitchGfx, usbcam_gui.inc) - UNBUILT
 - Key size now fixed (hover only brightens; before, the width grew and the grip lines shifted). Key position is rounded to whole pixels. Inner top shadow is drawn as clipped bands of the full rounded track (no side gaps). Loading state: scanning light across the track, breathing glow, dark well + orange comet spinner in the key, I/O mark hidden.
+
+## M20c Toggle quality pass (usbcam_gui.inc: RRPath/BandAA/FillRR/RingRR/HaloRR + SwitchGfx) - UNBUILT visually, syntax-checked against ImGui 1.90.9
+- Removed the clipped-slice gradients (visible bands). Shapes are now triangle meshes with per-vertex colour (exact vertical gradients) and a 1 px alpha fringe (anti-aliased at any DPI/zoom). Track: flat fill + one linear inner-shadow gradient; glow = HaloRR; key = gradient body, gloss, bounce light, lit rim ring, soft shadow, machined ridges. Uses ImGui::GetFontTexUvWhitePixel() (public API) for the white pixel UV.
