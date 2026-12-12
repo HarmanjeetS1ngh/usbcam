@@ -167,6 +167,9 @@ public:
         last_video_100_ = ua_now100();
     }
     void note_framesrv(double ms) { if (ms >= 0 && ms < 500) fs_ms_ = ms; }
+    // live shutter time of the phone camera (ms). The video clock starts when the exposure starts but the picture shows the middle of it
+    // (plus half the rolling-shutter read-out), so the voice must be held back that much less. Unknown (old phone app) = 20 ms.
+    void note_exposure(double ms) { if (ms >= 0.2 && ms <= 100.0) exp_ms_ = ms; }
 
     UaStatus status() { std::lock_guard<std::mutex> l(smu_); UaStatus s = st_; s.enabled = enabled_.load(); return s; }
     ~AudioSync() { set_enabled(false); }
@@ -177,7 +180,7 @@ private:
     std::thread th_;
     std::mutex cmu_; std::wstring mic_id_;
     std::mutex vmu_; double hist_[31] = {}; uint64_t hn_ = 0; double vid_med_ = 0; int64_t last_video_100_ = 0;
-    std::atomic<double> fs_ms_{0};
+    std::atomic<double> fs_ms_{0}, exp_ms_{20.0};
     std::mutex smu_; UaStatus st_;
 
     void set_state(const std::string& s, bool running, bool cable_missing = false) {
@@ -327,7 +330,8 @@ private:
             { std::lock_guard<std::mutex> l(vmu_); vid = vid_med_; lv = last_video_100_; }
             live = lv != 0 && (now - lv) < 25000000LL;   // a frame within 2.5 s
             double fsm = fs_ms_.load();
-            double goal = live ? std::max(0.0, vid + fsm + trim_ms_.load()) : 0.0;
+            const double sens = 0.5 * exp_ms_.load() + 7.0;            // half exposure + half read-out: camera clock -> what the picture shows
+            double goal = live ? std::max(0.0, vid + fsm - sens + trim_ms_.load()) : 0.0;
             if (!dinit) { dcur = goal; dinit = true; }
             dcur += (goal - dcur) * std::min(1.0, dt / 1.2);          // time constant ~1.2 s: follows real changes, ignores jitter
             double queued = (double)pad / RATE, age = (double)(now - tw) / 1e7;
@@ -377,7 +381,7 @@ private:
             act_delay = (age + queued + std::max(0.0, fill0) / RATE) * 1000.0;
             if (started && (now - t_log) > 5LL * 10000000) {
                 t_log = now;
-                ulog("[audio] delay %.0f ms (goal %.0f = video %.0f + hand-off %.1f + trim %d) | %s | underruns %d, jumps %d", act_delay, dcur, vid, fsm, trim_ms_.load(), live ? "video live" : "no live video: minimum delay", underruns, jumps);
+                ulog("[audio] delay %.0f ms (goal %.0f = video %.0f + hand-off %.1f - sensor %.0f + trim %d) | %s | underruns %d, jumps %d", act_delay, dcur, vid, fsm, sens, trim_ms_.load(), live ? "video live" : "no live video: minimum delay", underruns, jumps);
             }
             {
                 std::lock_guard<std::mutex> l(smu_);

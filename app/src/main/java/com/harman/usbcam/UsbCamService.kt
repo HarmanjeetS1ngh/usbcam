@@ -205,7 +205,7 @@ class UsbCamService : Service() {
         val o = JSONObject().put("state", if (s == null) "idle" else "streaming").put("msg", status)
             .put("batt", battLevel).put("tempC", battTemp.toDouble()).put("plugged", plugged).put("thermal", thermal)
             .put("guardStage", guardStage).put("guard", guardMsg).put("drain", drainMsg).put("gov", govMsg).put("guardOn", Prefs(this).guard)
-            .put("sel", selJson())
+            .put("sel", selJson()).put("expMs", controls.liveExpNs / 1e6)
         if (s != null) {
             val c = s.cfgNow
             o.put("client", s.clientConnected).put("encFps", s.encFpsNow.toDouble()).put("encMbps", s.encMbpsNow.toDouble())

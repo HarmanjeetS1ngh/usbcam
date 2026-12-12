@@ -1,2 +1,3 @@
-- 🎙️ New: Microphone sync keeps your voice in step with the picture automatically (needs the free VB-Cable, see the GitHub page)
-- 📦 Easier install: one command on the GitHub page sets up Timbra, adb, the virtual camera and the phone app
+- 🎯 Microphone sync now corrects itself for the camera shutter, so the voice matches the lips without fine tuning (your old fine tune was reset to 0)
+- 🎚️ New waveform icon for Microphone level
+- ✂️ Shorter, cleaner Microphone sync text
