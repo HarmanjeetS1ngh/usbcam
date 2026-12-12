@@ -201,10 +201,10 @@ static void commit_selection(GuiState& g) {
 }
 
 // bitrate steps shared with the phone app (its drop-down offers exactly these Mbit/s; 0 = automatic)
+static const int k_br_steps[] = { 4, 6, 8, 12, 16, 20, 30, 40, 60 };
 static int snap_br(int mb) {
-    static const int o[] = { 4, 6, 8, 12, 16, 20, 30, 40, 60 };
-    int best = o[0];
-    for (int v : o) if (abs(v - mb) < abs(best - mb)) best = v;
+    int best = k_br_steps[0];
+    for (int v : k_br_steps) if (abs(v - mb) < abs(best - mb)) best = v;
     return best;
 }
 // the window changed a picture setting: save it on the phone (the phone screen then shows it too) and restart the stream with it
@@ -707,10 +707,10 @@ static bool ComboItem(int idx, const char* label, bool sel) {
 }
 
 
-// M3-style slider: full-width track with a filled part, tick dots, a round thumb with a hover/press halo, and mark labels underneath.
-// Value text above. Click or drag anywhere on the track; Left/Right (or Up/Down) step by 1 while focused.
-// released = true on the frame a change is finished (drag end or key step).
-static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* unit, bool* released, int (*snap)(int) = nullptr) {   // snap: only the values it returns can be chosen (the key glides there)
+// M3-style discrete slider: the supported values sit at EQUAL distances (index based, not proportional), so dots and labels are evenly spaced.
+// Full-width track with a filled part, a dot + label per step, a round thumb with hover/press halo. Click or drag on the track;
+// Left/Right (or Up/Down) move one step while focused. released = true on the frame a change is finished (drag end or key step).
+static bool BitrateSlider(const char* id, int* v, const int* st, int n, const char* unit, bool* released) {
     const float sc = g_sc, th = 36.0f * sc, trk = 6.0f * sc, kr = 10.0f * sc;
     char tx[48]; snprintf(tx, sizeof tx, "%d %s", *v, unit);
     TextC(f_med, g_pal.onSurf, tx); Gap(6);
@@ -720,26 +720,26 @@ static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* un
     bool act = ImGui::IsItemActive(), hov = ImGui::IsItemHovered(), foc = ImGui::IsItemFocused();
     if (hov || act) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     float x0 = p.x + kr, x1 = p.x + w - kr, cy = p.y + th * 0.5f;   // thumb centre travels x0..x1 so the thumb never leaves the track
+    const int last = n - 1;
+    int cur = 0; for (int i = 0; i < n; i++) if (abs(st[i] - *v) < abs(st[cur] - *v)) cur = i;
     bool ch = false, kb = false;
     if (act && x1 > x0) {
         float t = (ImGui::GetIO().MousePos.x - x0) / (x1 - x0); t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
-        int nv = lo + (int)(t * (float)(hi - lo) + 0.5f);
-        if (snap) nv = snap(nv);
-        if (nv != *v) { *v = nv; ch = true; }
+        int ni = (int)(t * (float)last + 0.5f);
+        if (ni != cur) { cur = ni; *v = st[ni]; ch = true; }
     }
     if (foc && !act) {
         int d = (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow) ? 1 : 0) - (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow) ? 1 : 0);
-        int nv = std::max(lo, std::min(hi, *v + d));
-        if (snap && d != 0) { nv = *v; for (int q = nv + d; q >= lo && q <= hi; q += d) { int sn = snap(q); if (sn != *v) { nv = sn; break; } } }   // next supported value
-        if (d != 0 && nv != *v) { *v = nv; ch = true; kb = true; }
+        int ni = std::max(0, std::min(last, cur + d));
+        if (d != 0 && ni != cur) { cur = ni; *v = st[ni]; ch = true; kb = true; }
     }
     int& edited = *ImGui::GetStateStorage()->GetIntRef(ImGui::GetItemID(), 0);
     if (ch && !kb) edited = 1;
     *released = kb;
     if (ImGui::IsItemDeactivated()) { if (edited) *released = true; edited = 0; }
 
-    const float dv = Anim(ImGui::GetItemID() ^ 0x53u, (float)*v, snap ? 24.0f : 1000.0f);   // displayed position glides to the (supported) value
-    float t = (dv - (float)lo) / (float)(hi - lo), kx = x0 + (x1 - x0) * t;
+    const float dv = Anim(ImGui::GetItemID() ^ 0x53u, (float)cur, 24.0f);   // displayed position glides to the chosen step
+    float t = dv / (float)last, kx = x0 + (x1 - x0) * t;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     {   // recessed track (same language as the switch): inner shadow, grey outline (>= 3:1), orange fill
         const bool lt = IsLight(); const ImVec4 blk(0, 0, 0, 1); const float t0 = cy - trk * 0.5f, t1 = cy + trk * 0.5f;
@@ -749,34 +749,21 @@ static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* un
         dl->AddRect(ImVec2(p.x + 0.5f * sc, t0 + 0.5f * sc), ImVec2(p.x + w - 0.5f * sc, t1 - 0.5f * sc), Cu(g_pal.outl), trk * 0.5f, 0, sc);
     }
 
-    // marks: the ends and every 10 in between (dots on the track, numbers underneath)
-    int mk[16], nm = 0; mk[nm++] = lo;
-    for (int m = (lo / 10 + 1) * 10; m < hi && nm < 15; m += 10) mk[nm++] = m;
-    mk[nm++] = hi;
-    if (snap) {   // dots on every supported value, labels on the ends and the round numbers among them
-        nm = 0;
-        for (int m = lo; m <= hi; m++) {
-            if (snap(m) != m) continue;
-            if (m == lo || m == hi || m % 10 == 0) { if (nm < 15) mk[nm++] = m; continue; }
-            float mx = x0 + (x1 - x0) * (float)(m - lo) / (float)(hi - lo);
-            ImVec4 dc = m <= *v ? Mix(g_pal.pri, g_pal.onPri, 0.6f) : g_pal.onVar; if (m > *v) dc.w = 0.6f;
-            dl->AddCircleFilled(ImVec2(mx, cy), 1.5f * sc, Cu(dc), 8);
-        }
-    }
+    // one dot and one label per step, evenly spaced
     const float lh = TSize(f_small, "0").y;
-    for (int i = 0; i < nm; i++) {
-        float mx = x0 + (x1 - x0) * (float)(mk[i] - lo) / (float)(hi - lo);
-        ImVec4 dc = mk[i] <= *v ? Mix(g_pal.pri, g_pal.onPri, 0.6f) : g_pal.onVar; if (mk[i] > *v) dc.w = 0.6f;
+    for (int i = 0; i < n; i++) {
+        float mx = x0 + (x1 - x0) * (float)i / (float)last;
+        ImVec4 dc = i <= cur ? Mix(g_pal.pri, g_pal.onPri, 0.6f) : g_pal.onVar; if (i > cur) dc.w = 0.6f;
         dl->AddCircleFilled(ImVec2(mx, cy), 1.5f * sc, Cu(dc), 8);
-        char lb[8]; snprintf(lb, sizeof lb, "%d", mk[i]);
+        char lb[8]; snprintf(lb, sizeof lb, "%d", st[i]);
         ImVec2 ts = TSize(f_small, lb);
         float lx = std::max(p.x, std::min(p.x + w - ts.x, mx - ts.x * 0.5f));
-        DText(dl, f_small, ImVec2(lx, p.y + th + 2.0f * sc), Cu(g_pal.onVar), lb);
+        ImVec4 lc = g_pal.onVar; if (i == cur) lc = g_pal.onSurf;   // the chosen value's label is emphasised
+        DText(dl, f_small, ImVec2(lx, p.y + th + 2.0f * sc), Cu(lc), lb);
     }
 
     ImGuiID iid = ImGui::GetItemID();
     float hv = Anim(iid ^ 0x51u, (hov || act) ? 1.0f : 0.0f, 16.0f), ac = Anim(iid ^ 0x52u, act ? 1.0f : 0.0f, 20.0f);
-    (void)ac;   // the key keeps its size (hover/press only brighten it)
     { const float kw = 22.0f * sc, kh = 26.0f * sc, kx0 = floorf(kx - kw * 0.5f + 0.5f), ky0 = floorf(cy - kh * 0.5f + 0.5f);
       KeyGfx(dl, kx0, ky0, kw, kh, 7.0f * sc, std::max(hv, 0.6f * ac)); KeyRidges(dl, kx0, ky0, kw, kh, 1.0f); }
     FocusRing(dl, p, ImVec2(p.x + w, p.y + th), S(10));
@@ -1627,7 +1614,7 @@ static void gui_loop() {
                     Gap(12);
                     int mb = gs.s.br / 1000000; if (mb < 4) mb = 4;
                     bool done = false;
-                    if (BitrateSlider("##br", &mb, 4, 60, "Mbit/s", &done, snap_br)) gs.s.br = mb * 1000000;
+                    if (BitrateSlider("##br", &mb, k_br_steps, (int)(sizeof k_br_steps / sizeof k_br_steps[0]), "Mbit/s", &done)) gs.s.br = mb * 1000000;
                     if (done) { gs.s.br = snap_br(gs.s.br / 1000000) * 1000000; push_selection(gs); }
                 }
             }
