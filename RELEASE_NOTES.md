@@ -1,2 +1,3 @@
 - 🎛️ Switches, icon buttons and sliders now use the same raised metal key look as the PC app
+- 🔔 The update toast stays in one place and sits a little higher, clear of the navigation bar
 - ✨ Same press and slide animations as on the PC

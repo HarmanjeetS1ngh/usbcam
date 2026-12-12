@@ -28,6 +28,7 @@ class UpdateToast(ctx: Context, private val anchor: View?) : View(ctx) {
     private var cur = ""; private var old = ""
     private var tIn = 0.0; private var tTxt = 0.0; private var tOut = -1.0; private var autoHide = 0.0
     private var open = false
+    private var latchClash: Boolean? = null   // decided once when the toast opens, so a longer second message can never make it jump
 
     init {
         setLayerType(LAYER_TYPE_SOFTWARE, null)   // BlurMaskFilter on text is reliable here
@@ -43,7 +44,7 @@ class UpdateToast(ctx: Context, private val anchor: View?) : View(ctx) {
     /** hold = stay until the next show()/hide() (used for "Checking…"); otherwise it hides itself after a moment. */
     fun show(msg: String, hold: Boolean) {
         val n = now()
-        if (!open || tOut >= 0) { old = ""; cur = msg; tIn = n; tTxt = n + 0.2; tOut = -1.0; open = true; visibility = VISIBLE }
+        if (!open || tOut >= 0) { old = ""; cur = msg; tIn = n; tTxt = n + 0.2; tOut = -1.0; open = true; latchClash = null; visibility = VISIBLE }
         else if (msg != cur) { old = cur; cur = msg; tTxt = n }
         autoHide = if (hold) 0.0 else tTxt + (if (old.isEmpty()) 0.0 else 0.25) + 0.4 + msg.length * 0.03 + 2.2
         postInvalidateOnAnimation()
@@ -91,10 +92,16 @@ class UpdateToast(ctx: Context, private val anchor: View?) : View(ctx) {
         val fm = tp.fontMetrics
         val h = (fm.descent - fm.ascent) + 24 * dp; val w = wo + (wn - wo) * k + 44 * dp; val d = h + 60 * dp
         val cx = width / 2f
-        // only sit above the anchor (the FAB) when the pill would really overlap it sideways; on wide landscape screens it stays at the bottom
+        // only sit above the anchor (the FAB) when the pill would really overlap it sideways; decided once per toast so the position never changes between messages
         val an = anchor?.takeIf { it.height > 0 && it.visibility == VISIBLE }
-        val clash = an != null && an.left < cx + w / 2 + 12 * dp && an.right > cx - w / 2 - 12 * dp
-        val restBottom = (if (clash) an!!.top.toFloat() - 12 * dp else height - 16 * dp - (an?.let { 0f } ?: 0f))
+        val clash = latchClash ?: (an != null && an.left < cx + w / 2 + 12 * dp && an.right > cx - w / 2 - 12 * dp).also { latchClash = it }
+        // keep clear of the system navigation bar: its inset (only the part that really overlaps this view) + a comfortable gap
+        var nav = 0f
+        ViewCompat.getRootWindowInsets(this)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())?.let { ins ->
+            val loc = IntArray(2); getLocationInWindow(loc)
+            nav = max(0, ins.bottom - (rootView.height - (loc[1] + height))).toFloat()
+        }
+        val restBottom = if (clash && an != null) an.top.toFloat() - 12 * dp else height - nav - 28 * dp
         val top = restBottom - h + (1f - ein) * d + eout * d
         val a = min(1f, ti * 2.5f) * (1f - cl(((to - 0.35f) * 1.6f).toDouble()))
         val onS = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface)
