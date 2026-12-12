@@ -1,1 +1,2 @@
-- 🎛️ Bitrate slider and buttons now share the new raised look of the toggle switches
+- 🎛️ Header buttons (update, text size, theme) match the new raised style
+- 🎚️ Bitrate slider glides smoothly to the supported values, with dots on each one

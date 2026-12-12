@@ -374,3 +374,6 @@ Problem: video reaches the apps ~90 ms (S22) to ~300 ms (Realme 7) after exposur
 
 ## M21 Shared control styling (usbcam_gui.inc) - not built
 - KeyGfx/KeyRidges extracted from SwitchGfx; BitrateSlider now has a recessed track (inner shadow, outline, orange fill) and the machined key as thumb (fixed size, hover/press only brighten; halo and card ring removed); PillButton is subtly raised (gradient moves away from the text colour so contrast never drops; pressed = inverted; lit rim). Focus rings and keyboard handling untouched. Segmented control and combo boxes NOT restyled yet.
+
+## M21b Round buttons + smooth bitrate snapping (usbcam_gui.inc) - not built
+- RaisedGfx (shared by PillButton and the round header buttons: update, A-, A+, theme). BitrateSlider takes `snap` (snap_br): while dragging the value is snapped live to the supported steps (4,6,8,12,16,20,30,40,60), the key glides there (Anim 24/s), so releasing no longer jumps; arrow keys step to the next supported value; dots mark every supported value, labels on 4, 20, 30, 40, 60.

@@ -710,7 +710,7 @@ static bool ComboItem(int idx, const char* label, bool sel) {
 // M3-style slider: full-width track with a filled part, tick dots, a round thumb with a hover/press halo, and mark labels underneath.
 // Value text above. Click or drag anywhere on the track; Left/Right (or Up/Down) step by 1 while focused.
 // released = true on the frame a change is finished (drag end or key step).
-static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* unit, bool* released) {
+static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* unit, bool* released, int (*snap)(int) = nullptr) {   // snap: only the values it returns can be chosen (the key glides there)
     const float sc = g_sc, th = 36.0f * sc, trk = 6.0f * sc, kr = 10.0f * sc;
     char tx[48]; snprintf(tx, sizeof tx, "%d %s", *v, unit);
     TextC(f_med, g_pal.onSurf, tx); Gap(6);
@@ -724,11 +724,13 @@ static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* un
     if (act && x1 > x0) {
         float t = (ImGui::GetIO().MousePos.x - x0) / (x1 - x0); t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
         int nv = lo + (int)(t * (float)(hi - lo) + 0.5f);
+        if (snap) nv = snap(nv);
         if (nv != *v) { *v = nv; ch = true; }
     }
     if (foc && !act) {
         int d = (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow) ? 1 : 0) - (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow) ? 1 : 0);
         int nv = std::max(lo, std::min(hi, *v + d));
+        if (snap && d != 0) { nv = *v; for (int q = nv + d; q >= lo && q <= hi; q += d) { int sn = snap(q); if (sn != *v) { nv = sn; break; } } }   // next supported value
         if (d != 0 && nv != *v) { *v = nv; ch = true; kb = true; }
     }
     int& edited = *ImGui::GetStateStorage()->GetIntRef(ImGui::GetItemID(), 0);
@@ -736,7 +738,8 @@ static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* un
     *released = kb;
     if (ImGui::IsItemDeactivated()) { if (edited) *released = true; edited = 0; }
 
-    float t = (float)(*v - lo) / (float)(hi - lo), kx = x0 + (x1 - x0) * t;
+    const float dv = Anim(ImGui::GetItemID() ^ 0x53u, (float)*v, snap ? 24.0f : 1000.0f);   // displayed position glides to the (supported) value
+    float t = (dv - (float)lo) / (float)(hi - lo), kx = x0 + (x1 - x0) * t;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     {   // recessed track (same language as the switch): inner shadow, grey outline (>= 3:1), orange fill
         const bool lt = IsLight(); const ImVec4 blk(0, 0, 0, 1); const float t0 = cy - trk * 0.5f, t1 = cy + trk * 0.5f;
@@ -750,6 +753,16 @@ static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* un
     int mk[16], nm = 0; mk[nm++] = lo;
     for (int m = (lo / 10 + 1) * 10; m < hi && nm < 15; m += 10) mk[nm++] = m;
     mk[nm++] = hi;
+    if (snap) {   // dots on every supported value, labels on the ends and the round numbers among them
+        nm = 0;
+        for (int m = lo; m <= hi; m++) {
+            if (snap(m) != m) continue;
+            if (m == lo || m == hi || m % 10 == 0) { if (nm < 15) mk[nm++] = m; continue; }
+            float mx = x0 + (x1 - x0) * (float)(m - lo) / (float)(hi - lo);
+            ImVec4 dc = m <= *v ? Mix(g_pal.pri, g_pal.onPri, 0.6f) : g_pal.onVar; if (m > *v) dc.w = 0.6f;
+            dl->AddCircleFilled(ImVec2(mx, cy), 1.5f * sc, Cu(dc), 8);
+        }
+    }
     const float lh = TSize(f_small, "0").y;
     for (int i = 0; i < nm; i++) {
         float mx = x0 + (x1 - x0) * (float)(mk[i] - lo) / (float)(hi - lo);
@@ -897,6 +910,17 @@ static void IcoRot(ImDrawList* dl, int i, ImVec2 c, int size, ImU32 col, float a
 
 // ---------- update dialog, button helpers and the message pill ----------
 // 40dp pill button: filled = primary action, otherwise tonal. Returns true when pressed.
+// subtly raised button face (pill or circle): the gradient only moves away from the text colour, so text contrast never drops; pressed = inverted; lit rim
+static void RaisedGfx(ImDrawList* dl, ImVec2 p, ImVec2 q, float r, const ImVec4& b0, const ImVec4& fg, bool act) {
+    const bool lt = IsLight(); const ImVec4 blk(0, 0, 0, 1), wht(1, 1, 1, 1); const float h = q.y - p.y;
+    bool darkText = (fg.x * 0.299f + fg.y * 0.587f + fg.z * 0.114f) < 0.5f;
+    ImVec4 hi = darkText ? Mix(b0, wht, 0.10f) : b0, lo = darkText ? b0 : Mix(b0, blk, 0.14f);
+    if (act) std::swap(hi, lo);
+    FillRR(dl, p.x, p.y, q.x, q.y, r, [&](float y) { return Lerp4(hi, lo, (y - p.y) / h); });
+    RingRR(dl, p.x, p.y, q.x, q.y, r, std::max(1.0f * g_sc, 1.2f), [&](float y) {
+        float u = (y - p.y) / h; if (act) u = 1.0f - u;
+        return Lerp4(ImVec4(1, 1, 1, lt ? 0.30f : 0.20f), ImVec4(0, 0, 0, lt ? 0.14f : 0.25f), u); });
+}
 static bool PillButton(const char* id, const char* label, bool filled) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float h = S(40);
@@ -907,17 +931,7 @@ static bool PillButton(const char* id, const char* label, bool filled) {
     bool hov = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     ImVec4 bg = filled ? g_pal.pri : g_pal.secC, fg = filled ? g_pal.onPri : g_pal.onSecC;
-    {   // subtly raised: the gradient only moves away from the text colour, so text contrast never drops; pressed = inverted
-        const bool lt = IsLight(); const ImVec4 blk(0, 0, 0, 1), wht(1, 1, 1, 1);
-        ImVec4 b0 = Mix(bg, fg, (act ? 0.16f : 0.10f) * Anim(ImGui::GetItemID() ^ 0x89u, hov ? 1.0f : 0.0f, 16.0f));
-        bool darkText = (fg.x * 0.299f + fg.y * 0.587f + fg.z * 0.114f) < 0.5f;
-        ImVec4 hi = darkText ? Mix(b0, wht, 0.10f) : b0, lo = darkText ? b0 : Mix(b0, blk, 0.14f);
-        if (act) std::swap(hi, lo);
-        FillRR(dl, p.x, p.y, q.x, q.y, h * 0.5f, [&](float y) { return Lerp4(hi, lo, (y - p.y) / h); });
-        RingRR(dl, p.x, p.y, q.x, q.y, h * 0.5f, std::max(1.0f * g_sc, 1.2f), [&](float y) {
-            float u = (y - p.y) / h; if (act) u = 1.0f - u;
-            return Lerp4(ImVec4(1, 1, 1, lt ? 0.30f : 0.20f), ImVec4(0, 0, 0, lt ? 0.14f : 0.25f), u); });
-    }
+    RaisedGfx(dl, p, q, h * 0.5f, Mix(bg, fg, (act ? 0.16f : 0.10f) * Anim(ImGui::GetItemID() ^ 0x89u, hov ? 1.0f : 0.0f, 16.0f)), fg, act);
     DText(dl, f_label, ImVec2(p.x + (w - ts.x) * 0.5f, p.y + (h - ts.y) * 0.5f), Cu(fg), label);
     FocusRing(dl, p, q, h * 0.5f);
     return pr;
@@ -1340,11 +1354,11 @@ static void gui_loop() {
             auto tbtn = [&](const char* id, ImVec2 pp, bool en, const char* tip, const char* txt, bool glyph) -> bool {
                 ImGui::SetCursorScreenPos(pp);
                 bool pr = ImGui::InvisibleButton(id, ImVec2(bs, bs));
-                bool hv = ImGui::IsItemHovered();
+                bool hv = ImGui::IsItemHovered(), pac = ImGui::IsItemActive() && en;
                 if (hv) { ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); ImGui::PushFont(f_small); ImGui::SetTooltip("%s", tip); ImGui::PopFont(); }
                 ImVec4 fill = Mix(g_pal.secC, g_pal.onSecC, 0.10f * Anim(ImGui::GetItemID() ^ 0x88u, (hv && en) ? 1.0f : 0.0f, 16.0f));
                 ImVec2 ctr(pp.x + bs * 0.5f, pp.y + bs * 0.5f);
-                dl->AddCircleFilled(ctr, bs * 0.5f, Cu(fill), 32);
+                RaisedGfx(dl, pp, ImVec2(pp.x + bs, pp.y + bs), bs * 0.5f, fill, g_pal.onSecC, pac);
                 if (glyph) Ico(dl, gs.s.light ? IC_MOON : IC_SUN, ctr, IS_ROW, Cu(g_pal.onSecC));
                 else { ImVec2 ts = TSize(f_label, txt); DText(dl, f_label, ImVec2(ctr.x - ts.x * 0.5f, ctr.y - ts.y * 0.5f), Cu(en ? g_pal.onSecC : g_pal.outl), txt); }
                 FocusRing(dl, pp, ImVec2(pp.x + bs, pp.y + bs), bs * 0.5f);
@@ -1359,7 +1373,7 @@ static void gui_loop() {
                 bool uav = ust == UP_AVAIL, ubusy = ust == UP_CHECKING || ust == UP_DOWNLOADING || ust == UP_APPLYING;
                 ImGui::SetCursorScreenPos(bup);
                 bool upr = ImGui::InvisibleButton("##update", ImVec2(bs, bs));
-                bool uhv = ImGui::IsItemHovered();
+                bool uhv = ImGui::IsItemHovered(), uac = ImGui::IsItemActive();
                 if (uhv) {
                     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                     if (ust != UP_CHECKING) {
@@ -1372,7 +1386,7 @@ static void gui_loop() {
                 }
                 ImVec4 ubg = uav ? g_pal.pri : g_pal.secC, ufg = uav ? g_pal.onPri : g_pal.onSecC;
                 ImVec2 uc(bup.x + bs * 0.5f, bup.y + bs * 0.5f);
-                dl->AddCircleFilled(uc, bs * 0.5f, Cu(uhv && !ubusy ? Mix(ubg, ufg, 0.10f) : ubg), 32);
+                RaisedGfx(dl, bup, ImVec2(bup.x + bs, bup.y + bs), bs * 0.5f, uhv && !ubusy ? Mix(ubg, ufg, 0.10f) : ubg, ufg, uac && !ubusy);
                 if (uav) Ico(dl, IC_DOWNLOAD, uc, IS_ROW, Cu(ufg));
                 else IcoRot(dl, IC_REFRESH, uc, IS_ROW, Cu(ufg), ust == UP_CHECKING ? (float)ImGui::GetTime() * 6.0f : 0.0f);
                 FocusRing(dl, bup, ImVec2(bup.x + bs, bup.y + bs), bs * 0.5f);
@@ -1613,7 +1627,7 @@ static void gui_loop() {
                     Gap(12);
                     int mb = gs.s.br / 1000000; if (mb < 4) mb = 4;
                     bool done = false;
-                    if (BitrateSlider("##br", &mb, 4, 60, "Mbit/s", &done)) gs.s.br = mb * 1000000;
+                    if (BitrateSlider("##br", &mb, 4, 60, "Mbit/s", &done, snap_br)) gs.s.br = mb * 1000000;
                     if (done) { gs.s.br = snap_br(gs.s.br / 1000000) * 1000000; push_selection(gs); }
                 }
             }
