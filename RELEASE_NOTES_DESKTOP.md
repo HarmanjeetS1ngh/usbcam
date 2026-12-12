@@ -1,1 +1,1 @@
-- 🎛️ New hardware-style toggle switches: sunken track, orange LED glow when on, raised metal key with grip
+- 🎛️ Toggle switches polished: no size change on hover, edge-to-edge shading, new scanning-light loading animation

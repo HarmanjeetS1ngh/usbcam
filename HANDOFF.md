@@ -362,3 +362,6 @@ Problem: video reaches the apps ~90 ms (S22) to ~300 ms (Realme 7) after exposur
 
 ## M20 Toggle switch redesign (usbcam_gui.inc `SwitchGfx`; desktop only) - UNBUILT, NOT RUN
 - Switch/SwitchBusy now share `SwitchGfx`: recessed track with top inner shadow, LED glow (pri colour, 3 rings) when on, I / O mark, raised metal key (8-slice gradient, bevel, drop shadow, engraved grip lines; spinner while busy). Same 52x30dp footprint and API. Both themes handled via IsLight(). Phone app untouched.
+
+## M20b Toggle fixes (SwitchGfx, usbcam_gui.inc) - UNBUILT
+- Key size now fixed (hover only brightens; before, the width grew and the grip lines shifted). Key position is rounded to whole pixels. Inner top shadow is drawn as clipped bands of the full rounded track (no side gaps). Loading state: scanning light across the track, breathing glow, dark well + orange comet spinner in the key, I/O mark hidden.
