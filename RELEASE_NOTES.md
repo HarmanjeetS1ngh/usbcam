@@ -1,1 +1,2 @@
-- Small fixes
+- 🎛️ Switches, icon buttons and sliders now use the same raised metal key look as the PC app
+- ✨ Same press and slide animations as on the PC

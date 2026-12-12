@@ -24,7 +24,6 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import android.hardware.camera2.CameraMetadata
 import com.google.android.material.chip.Chip
-import com.google.android.material.slider.Slider
 import com.google.android.material.snackbar.Snackbar
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -43,12 +42,12 @@ class CameraActivity : AppCompatActivity() {
     private lateinit var ring: View
     private lateinit var statusTv: TextView
     private lateinit var lockBadge: MaterialButton
-    private lateinit var lockBtn: MaterialButton
-    private lateinit var proBtn: MaterialButton
-    private lateinit var backBtn: MaterialButton
+    private lateinit var lockBtn: KeyIconButton
+    private lateinit var proBtn: KeyIconButton
+    private lateinit var backBtn: KeyIconButton
     private lateinit var rightCol: View
     private lateinit var panel: View
-    private lateinit var slider: Slider
+    private lateinit var slider: KeySlider
     private lateinit var valueTv: TextView
     private lateinit var autoBtn: MaterialButton
     private lateinit var focusBox: View
@@ -131,7 +130,7 @@ class CameraActivity : AppCompatActivity() {
         holderLayout.setOnTouchListener { _, e -> gd.onTouchEvent(e) }
 
         backBtn.setOnClickListener { finish() }
-        findViewById<MaterialButton>(R.id.btn_flip).setOnClickListener { UsbCamService.instance?.flipCamera() }
+        findViewById<KeyIconButton>(R.id.btn_flip).setOnClickListener { UsbCamService.instance?.flipCamera() }
         lockBtn.setOnClickListener { toggleLock() }
         proBtn.setOnClickListener { panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE; update() }
         lockBadge.setOnClickListener { ctl()?.unlockAeAf(); push(); update() }
@@ -153,12 +152,8 @@ class CameraActivity : AppCompatActivity() {
             push(); sync(); update()
         }
         autoBtn.setOnClickListener { auto() }
-        slider.addOnChangeListener { _, v, fromUser -> if (fromUser) slide(v.roundToInt()) }
-        slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(s: Slider) { dragging = true }
-            override fun onStopTrackingTouch(s: Slider) { dragging = false }
-        })
-        slider.setLabelFormatter { _ -> valueTv.text.toString() }
+        slider.onChange = { v, fromUser -> if (fromUser) slide(v.roundToInt()) }
+        slider.onTracking = { dragging = it }
         for ((m, btn) in modeBtns) btn.setOnClickListener {
             val c = ctl() ?: return@setOnClickListener
             c.chooseFocus(m); if (m == CamControls.FM_MANUAL) c.focusDist = c.liveFocus

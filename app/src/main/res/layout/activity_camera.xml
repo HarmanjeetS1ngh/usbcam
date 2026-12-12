@@ -7,9 +7,9 @@
         <View android:id="@+id/focus_ring" android:layout_width="@dimen/cam_ring" android:layout_height="@dimen/cam_ring" android:visibility="gone" />
     </com.harman.usbcam.AspectLayout>
 
-    <com.google.android.material.button.MaterialButton android:id="@+id/btn_back" style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+    <com.harman.usbcam.KeyIconButton android:id="@+id/btn_back"
             android:layout_width="@dimen/cam_button" android:layout_height="@dimen/cam_button" android:contentDescription="@string/cd_back"
-            app:icon="@drawable/ic_arrow_back" app:iconSize="28dp" android:layout_gravity="top|start" android:layout_marginStart="16dp" android:layout_marginTop="12dp" />
+            android:src="@drawable/ic_arrow_back" android:layout_gravity="top|start" android:layout_marginStart="16dp" android:layout_marginTop="12dp" />
 
     <TextView android:id="@+id/status_pill" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="top|center_horizontal" android:layout_marginTop="18dp" android:minHeight="32dp" android:gravity="center"
@@ -24,15 +24,15 @@
 
     <LinearLayout android:id="@+id/right_col" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="end|center_vertical" android:layout_marginEnd="20dp" android:orientation="vertical" android:gravity="center_horizontal">
-        <com.google.android.material.button.MaterialButton android:id="@+id/btn_flip" style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+        <com.harman.usbcam.KeyIconButton android:id="@+id/btn_flip"
             android:layout_width="@dimen/cam_button" android:layout_height="@dimen/cam_button" android:contentDescription="@string/cd_flip"
-            app:icon="@drawable/ic_flip_camera" app:iconSize="28dp" android:layout_marginBottom="8dp" />
-        <com.google.android.material.button.MaterialButton android:id="@+id/btn_lock" style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+            android:src="@drawable/ic_flip_camera" android:layout_marginBottom="8dp" />
+        <com.harman.usbcam.KeyIconButton android:id="@+id/btn_lock"
             android:layout_width="@dimen/cam_button" android:layout_height="@dimen/cam_button" android:contentDescription="@string/cd_lock"
-            app:icon="@drawable/ic_lock" app:iconSize="28dp" android:checkable="true" android:layout_marginBottom="8dp" />
-        <com.google.android.material.button.MaterialButton android:id="@+id/btn_pro" style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+            android:src="@drawable/ic_lock" android:checkable="true" android:layout_marginBottom="8dp" />
+        <com.harman.usbcam.KeyIconButton android:id="@+id/btn_pro"
             android:layout_width="@dimen/cam_button" android:layout_height="@dimen/cam_button" android:contentDescription="@string/cd_pro"
-            app:icon="@drawable/ic_tune" app:iconSize="28dp" android:checkable="true" />
+            android:src="@drawable/ic_tune" android:checkable="true" />
     </LinearLayout>
 
     <com.google.android.material.card.MaterialCardView android:id="@+id/pro_panel" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -71,8 +71,7 @@
                 <com.google.android.material.button.MaterialButton android:id="@+id/btn_auto" style="?attr/materialButtonOutlinedStyle" app:backgroundTint="@color/seg_bg" android:textColor="@color/seg_text" app:iconTint="@color/seg_text"
                     android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="@dimen/touch_min" android:minWidth="88dp"
                     android:checkable="true" android:text="@string/btn_auto" android:contentDescription="@string/cd_auto" />
-                <com.google.android.material.slider.Slider android:id="@+id/slider" android:layout_width="0dp" android:layout_height="wrap_content"
-                    android:layout_weight="1" android:valueFrom="0" android:valueTo="100" android:stepSize="1" android:contentDescription="@string/cd_slider" />
+                <com.harman.usbcam.KeySlider android:id="@+id/slider" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:contentDescription="@string/cd_slider" />
                 <TextView android:id="@+id/value_tv" android:layout_width="88dp" android:layout_height="wrap_content" android:gravity="center"
                     android:textAppearance="?attr/textAppearanceTitleMedium" android:textColor="?attr/colorPrimary" />
             </LinearLayout>

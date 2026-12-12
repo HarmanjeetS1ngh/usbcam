@@ -49,7 +49,7 @@
                 <TextView android:id="@+id/cam_support" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/camera_on_support"
                     android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
-            <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/sw_cam"
+            <com.harman.usbcam.KeySwitch android:id="@+id/sw_cam"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/space_16" android:contentDescription="@string/camera_switch_title" />
         </LinearLayout>

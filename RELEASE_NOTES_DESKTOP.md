@@ -1,2 +1,1 @@
-- 🎛️ Header buttons (update, text size, theme) match the new raised style
-- 🎚️ Bitrate slider glides smoothly to the supported values, with dots on each one
+- 🎚️ Bitrate slider: all steps are evenly spaced, with a dot and a label on every supported value

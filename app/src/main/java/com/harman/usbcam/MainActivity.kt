@@ -35,7 +35,6 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.appbar.MaterialToolbar
-import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
@@ -118,7 +117,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var chipBattery: TextView
     private lateinit var chipTemp: TextView
     private lateinit var statusAction: MaterialButton
-    private lateinit var swCam: MaterialSwitch
+    private lateinit var swCam: KeySwitch
     private lateinit var camSupport: TextView
     private lateinit var presetGroup: MaterialButtonToggleGroup
     private lateinit var summaryTv: TextView
@@ -127,8 +126,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ddFps: MaterialAutoCompleteTextView
     private lateinit var ddBr: MaterialAutoCompleteTextView
     private lateinit var chipZoomed: Chip
-    private lateinit var swGuard: MaterialSwitch
-    private lateinit var swLl: MaterialSwitch
+    private lateinit var swGuard: KeySwitch
+    private lateinit var swLl: KeySwitch
     private var checking = false
     private var pendingUpdate: Updater.Info? = null
 
