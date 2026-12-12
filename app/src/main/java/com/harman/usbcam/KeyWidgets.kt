@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
  * Colours come from the theme, so the light/dark palettes (and the always-dark camera screen) follow automatically.
  */
 
-internal class KeyPal(c: Context) {
+class KeyPal(c: Context) {
     val lt: Boolean
     val pri: Int
     val outl: Int
