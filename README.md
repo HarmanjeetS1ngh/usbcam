@@ -15,8 +15,10 @@ Use your Android phone as a high-quality webcam for your PC, over a USB cable. L
 - **Just look at the phone app:** download `usbcam.apk` from the [latest release](../../releases/latest) and install it (allow "install unknown apps" when Android asks). The phone app works on its own for a camera preview and controls.
 - **Full setup (phone + PC, Windows):** open PowerShell and paste the one-line installer from [Install](#install-one-step) below. It installs everything and connects your phone.
 
-<!-- Screenshots: add images to docs/screenshots/ and show them here, e.g.
-![PC app](docs/screenshots/pc-app.png) ![Phone app](docs/screenshots/phone-app.png) -->
+<p align="center">
+  <img src="docs/screenshots/pc-app.png" alt="Timbra PC app" width="72%">
+  <img src="docs/screenshots/phone-app.png" alt="Timbra phone app" width="23%">
+</p>
 
 ## Highlights
 

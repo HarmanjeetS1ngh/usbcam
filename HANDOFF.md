@@ -380,3 +380,6 @@ Problem: video reaches the apps ~90 ms (S22) to ~300 ms (Realme 7) after exposur
 
 ## M21c Even bitrate slider (PC) + key widgets on the phone - not built
 - PC: BitrateSlider is index based (equal spacing, dot + label per step, k_br_steps shared with snap_br). Phone: new KeyWidgets.kt (KeySwitch, KeySlider, KeyIconButton) port KeyGfx/KeyRidges/SwitchGfx; replace MaterialSwitch (3x), camera icon buttons and the camera Slider. UNTESTED, not compiled. Old uc_switch_* drawables/styles now unused.
+
+## Release cleanup
+- Untracked obs-plugin, removed one-off scripts, added screenshots to README.
