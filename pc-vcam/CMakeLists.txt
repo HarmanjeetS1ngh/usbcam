@@ -30,7 +30,7 @@ if(IMGUI_DIR AND SDL2_DIR)
     set(UCV_VERSION "dev")
   endif()
   configure_file(usbcam_ver.h.in ${CMAKE_CURRENT_BINARY_DIR}/usbcam_ver.h @ONLY)
-  add_executable(Timbra WIN32 usbcam_vcam.cpp usbcam_gui.inc usbcam_update.inc usbcam_icon.h usbcam.rc
+  add_executable(Timbra WIN32 usbcam_vcam.cpp usbcam_gui.inc usbcam_update.inc usbcam_audio.inc usbcam_icon.h usbcam.rc
     ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp ${IMGUI_DIR}/backends/imgui_impl_sdlrenderer2.cpp)
   target_compile_definitions(Timbra PRIVATE UCV_GUI _CRT_SECURE_NO_WARNINGS NOMINMAX)

@@ -63,7 +63,9 @@ static bool jparse_all(const std::string& txt, JV& v) { const char* p = txt.c_st
 
 // ---------- saved settings (%APPDATA%\UsbCam\app.ini) ----------
 struct GuiSettings {
-    bool vcam = true, mirror = false, phone_default = true, light = false, preview = true, auto_update = true;
+    bool vcam = true, mirror = false, phone_default = true, light = false, preview = true, auto_update = true, mic_sync = true;
+    int mic_trim = 0;          // fine tune of the mic sync in ms (+ = voice later)
+    std::string mic;           // chosen microphone id (UTF-8), empty = Windows default
     int tsz = 0;   // text size level 0..3 = 100/125/150/200 %
     std::string cam; int w = 0, h = 0, fps = 0, br = 0;   // br in bit/s, 0 = automatic
 };
@@ -89,6 +91,9 @@ static void settings_load(GuiSettings& s) {
         else if (k == "light") s.light = v == "1";
         else if (k == "preview") s.preview = v != "0";
         else if (k == "auto_update") s.auto_update = v != "0";   // no switch in the window: set auto_update=0 in app.ini to stop the automatic check
+        else if (k == "mic_sync") s.mic_sync = v != "0";
+        else if (k == "mic_trim") s.mic_trim = std::max(-200, std::min(500, atoi(v.c_str())));
+        else if (k == "mic") s.mic = v;
         else if (k == "tsz") s.tsz = std::max(0, std::min(3, atoi(v.c_str())));
         else if (k == "cam") s.cam = v;
         else if (k == "w") s.w = atoi(v.c_str());
@@ -101,8 +106,8 @@ static void settings_load(GuiSettings& s) {
 static void settings_save(const GuiSettings& s) {
     FILE* f = fopen(settings_path().c_str(), "w");
     if (!f) return;
-    fprintf(f, "vcam=%d\nmirror=%d\nphone_default=%d\nlight=%d\npreview=%d\ntsz=%d\ncam=%s\nw=%d\nh=%d\nfps=%d\nbr=%d\nauto_update=%d\n",
-            s.vcam ? 1 : 0, s.mirror ? 1 : 0, s.phone_default ? 1 : 0, s.light ? 1 : 0, s.preview ? 1 : 0, s.tsz, s.cam.c_str(), s.w, s.h, s.fps, s.br, s.auto_update ? 1 : 0);
+    fprintf(f, "vcam=%d\nmirror=%d\nphone_default=%d\nlight=%d\npreview=%d\ntsz=%d\ncam=%s\nw=%d\nh=%d\nfps=%d\nbr=%d\nauto_update=%d\nmic_sync=%d\nmic_trim=%d\nmic=%s\n",
+            s.vcam ? 1 : 0, s.mirror ? 1 : 0, s.phone_default ? 1 : 0, s.light ? 1 : 0, s.preview ? 1 : 0, s.tsz, s.cam.c_str(), s.w, s.h, s.fps, s.br, s.auto_update ? 1 : 0, s.mic_sync ? 1 : 0, s.mic_trim, s.mic.c_str());
     fclose(f);
 }
 
@@ -1050,6 +1055,7 @@ static void gui_loop() {
     ImGui_ImplSDLRenderer2_Init(ren);
     g_mirror = gs.s.mirror ? 1 : 0;
     gui_apply(gs.s, false);
+    g_audio.set_mic(ua_widen(gs.s.mic)); g_audio.set_trim_ms(gs.s.mic_trim);
     std::string vcam_msg;
     if (gs.s.vcam) {
         if (g_vcam_supported) { std::string e; if (!vcam_enable(true, e)) { vcam_msg = e; gs.s.vcam = false; } }
@@ -1073,6 +1079,7 @@ static void gui_loop() {
             if (e.type == SDL_QUIT) running = false;
         }
         if (g_up.quit.load()) running = false;   // the update script takes over once this program has exited
+        g_audio.set_enabled(gs.s.mic_sync && g_vcam_on.load());   // mic sync runs while the virtual camera is on
         if (gs.s.auto_update && UCV_BUILD > 0 && now_us() >= next_auto) { next_auto = now_us() + 6LL * 3600 * 1000000; up_check_async(false); }
         bool mini = (SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED) != 0;
         g_gui_visible = !mini;   // minimised: keep the phone streaming (g_gui_active stays on), only skip the preview work
@@ -1312,6 +1319,61 @@ static void gui_loop() {
         CardEnd();
         Gap(GUT);
 
+        // microphone sync: the real microphone, held back by the video delay, played into the virtual cable
+        CardBegin("##mic");
+        {
+            UaStatus us = g_audio.status();
+            static std::vector<UaDev> mics; static double micT = -10.0;
+            if (ImGui::GetTime() - micT > 3.0) { micT = ImGui::GetTime(); mics = ua_list(true); }
+            std::string msub; const ImVec4* mcol = &g_pal.onVar;
+            if (!gs.s.mic_sync) msub = "Off";
+            else if (!g_vcam_on.load()) msub = "Starts with the virtual camera";
+            else if (us.cable_missing) { msub = "Needs the free VB-Cable"; mcol = &g_pal.warn; }
+            else if (us.running && us.live) { char b[96]; snprintf(b, sizeof b, "In sync" SEP "voice delayed %.0f ms", us.delay_ms); msub = b; mcol = &g_pal.ok; }
+            else if (us.running) msub = "Waiting for the video";
+            else msub = us.state.empty() ? "Starting" : us.state;
+            bool msw = gs.s.mic_sync;
+            if (CardHeader(IC_MIC, "Microphone sync", msub.c_str(), *mcol, "##ms", &msw)) { gs.s.mic_sync = msw; settings_save(gs.s); }
+            if (gs.s.mic_sync) {
+                Rule();
+                if (us.cable_missing) {
+                    TextC(f_small, g_pal.onVar, "Apps need a virtual microphone to receive the synced voice. VB-Cable is free for personal use: download it, run VBCABLE_Setup_x64.exe as administrator, restart the PC, then open Timbra again.", true);
+                    Gap(IGAP);
+                    if (PillButton("##getcable", "Get VB-Cable", true)) ShellExecuteA(nullptr, "open", "https://vb-audio.com/Cable/", nullptr, nullptr, SW_SHOWNORMAL);
+                } else {
+                    FieldLabel("Microphone");
+                    std::vector<const UaDev*> pick;
+                    for (const UaDev& d : mics) if (!ua_is_cable_name(d.name)) pick.push_back(&d);
+                    std::string cur = "Windows default microphone";
+                    for (const UaDev* d : pick) if (!gs.s.mic.empty() && ua_utf8(d->id.c_str()) == gs.s.mic) cur = d->name;
+                    if (ModernCombo("##micsel", cur.c_str(), (int)pick.size() + 1)) {
+                        if (ComboItem(0, "Windows default microphone", gs.s.mic.empty())) { gs.s.mic.clear(); g_audio.set_mic(std::wstring()); settings_save(gs.s); }
+                        for (int i = 0; i < (int)pick.size(); i++) {
+                            std::string id8 = ua_utf8(pick[i]->id.c_str());
+                            if (ComboItem(i + 1, pick[i]->name.c_str(), id8 == gs.s.mic)) { gs.s.mic = id8; g_audio.set_mic(pick[i]->id); settings_save(gs.s); }
+                        }
+                        ComboEnd();
+                    }
+                    Gap(IGAP);
+                    if (us.running) {
+                        float f = (float)((us.level_db + 60.0) / 60.0); f = f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f);
+                        char lv[32]; snprintf(lv, sizeof lv, "%.0f dB", us.level_db);
+                        MetricRow(IC_MIC, "Microphone level", lv, f, g_pal.pri);
+                        Gap(IGAP);
+                    }
+                    char tb[64]; snprintf(tb, sizeof tb, "Fine tune: %+d ms", gs.s.mic_trim);
+                    FieldLabel(tb);
+                    if (PillButton("##trm", "- 10 ms", false)) { gs.s.mic_trim = std::max(-200, gs.s.mic_trim - 10); g_audio.set_trim_ms(gs.s.mic_trim); settings_save(gs.s); }
+                    ImGui::SameLine(0.0f, S(8));
+                    if (PillButton("##trp", "+ 10 ms", false)) { gs.s.mic_trim = std::min(500, gs.s.mic_trim + 10); g_audio.set_trim_ms(gs.s.mic_trim); settings_save(gs.s); }
+                    Gap(IGAP);
+                    TextC(f_small, g_pal.onVar, "The delay follows the video automatically. In your app choose the microphone \"CABLE Output\". Only if the voice still comes before the lips press +, if it comes after press -.", true);
+                }
+            }
+        }
+        CardEnd();
+        Gap(GUT);
+
         // phone: three meters (battery, temperature, connection). Bars carry the value, the text carries the exact number and any warning.
         CardBegin("##phone");
         {
@@ -1459,6 +1521,7 @@ static void gui_loop() {
         SDL_RenderPresent(ren);
     }
 
+    g_audio.set_enabled(false);
     g_gui_active = false; g_gui_visible = false;
     ImGui_ImplSDLRenderer2_Shutdown();
     ImGui_ImplSDL2_Shutdown();

@@ -1,2 +1,2 @@
-- 🎥 Fixed the Connected / Idle / Live flicker when OBS and Timbra are open together. Timbra now says "Camera in use" instead of fighting over the phone
-- 🔄 "Check for updates" now shows the installed build and the newest build on GitHub
+- 🎙️ New: Microphone sync keeps your voice in step with the picture automatically (needs the free VB-Cable, see the GitHub page)
+- 📦 Easier install: one command on the GitHub page sets up Timbra, adb, the virtual camera and the phone app

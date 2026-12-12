@@ -1,2 +1,1 @@
-- 🔄 "Check for updates" now shows which build you have and the newest one on GitHub
-- 🎥 Only one PC app can use the phone camera at a time: a second app no longer kicks the first one off
+- Small fixes

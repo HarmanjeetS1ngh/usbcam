@@ -117,6 +117,10 @@ static void sh_open_thread() {
     }
 }
 
+#ifdef UCV_GUI
+#include "usbcam_audio.inc"   // mic sync: mic -> delay that follows the video delay -> virtual cable
+#endif
+
 static bool consumer_recent(int64_t within_ms) {
     UcvHeader* h = g_sh.hdr;
     if (!h) return false;
@@ -583,7 +587,12 @@ static void session() {
                 double lb = (t2 - (d.f->pts + g_off.load())) / 1000.0;
                 double lm = g_off2_ok ? (t2 - (d.f->pts + g_off2.load())) / 1000.0 : -1e9;
                 if (g_dom == 0) { if (lm > -50 && lm < 3000) g_dom = 2; else if (lb > -50 && lb < 3000) g_dom = 1; else g_dom = 3; }
-                if (g_dom == 1 || g_dom == 2) { g_lat_sum_us += (int64_t)((g_dom == 2 ? lm : lb) * 1000.0); g_lat_n++; }
+                if (g_dom == 1 || g_dom == 2) {
+                    g_lat_sum_us += (int64_t)((g_dom == 2 ? lm : lb) * 1000.0); g_lat_n++;
+#ifdef UCV_GUI
+                    g_audio.note_video(g_dom == 2 ? lm : lb);   // the microphone is delayed by this much (see usbcam_audio.inc)
+#endif
+                }
             }
             if (g_gui_active && g_gui_visible) preview_push(out);
             t0 = t2;
@@ -679,6 +688,9 @@ static void stats_thread() {
         int64_t sf = hd ? hd->src_frames : 0, sd = hd ? hd->src_dups : 0, ss = hd ? hd->src_lat_sum_us : 0;
         int64_t real = (sf - sf0) - (sd - sd0);
         double hand = real > 0 ? (ss - ss0) / 1000.0 / real : 0.0;
+        #ifdef UCV_GUI
+        if (real > 0) g_audio.note_framesrv(hand);
+#endif
         double hmax = hd ? hd->src_lat_max_us / 1000.0 : 0.0; if (hd) hd->src_lat_max_us = 0;
         double sfps = (sf - sf0) / s;
         sf0 = sf; sd0 = sd; ss0 = ss;
