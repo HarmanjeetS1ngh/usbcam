@@ -7,3 +7,6 @@ viewer/
 apk/
 vcam/
 obs-plugin/
+pc/logs/
+vcam_new/
+*.zip

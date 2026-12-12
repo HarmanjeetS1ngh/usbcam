@@ -5,6 +5,29 @@ Use your Android phone as a high-quality webcam for your PC, over a USB cable. L
 - **Phone app** - Android, streams the camera as hardware-encoded H.264 over `adb`.
 - **PC app (Timbra.exe)** - live preview and controls, and a **"Timbra Camera"** virtual camera that shows up in Zoom, Meet, Teams, Discord, the Windows Camera app and OBS.
 
+[![Build phone app](https://github.com/HarmanjeetS1ngh/usbcam/actions/workflows/build.yml/badge.svg)](https://github.com/HarmanjeetS1ngh/usbcam/actions/workflows/build.yml)
+[![Build PC app](https://github.com/HarmanjeetS1ngh/usbcam/actions/workflows/build-vcam.yml/badge.svg)](https://github.com/HarmanjeetS1ngh/usbcam/actions/workflows/build-vcam.yml)
+[![Latest release](https://img.shields.io/github/v/release/HarmanjeetS1ngh/usbcam?label=latest%20phone%20build)](../../releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+## Try it in a minute
+
+- **Just look at the phone app:** download `usbcam.apk` from the [latest release](../../releases/latest) and install it (allow "install unknown apps" when Android asks). The phone app works on its own for a camera preview and controls.
+- **Full setup (phone + PC, Windows):** open PowerShell and paste the one-line installer from [Install](#install-one-step) below. It installs everything and connects your phone.
+
+<!-- Screenshots: add images to docs/screenshots/ and show them here, e.g.
+![PC app](docs/screenshots/pc-app.png) ![Phone app](docs/screenshots/phone-app.png) -->
+
+## Highlights
+
+- Hardware H.264 (MediaCodec) from Camera2 over `adb` USB, up to the phone's own limits, with the lowest delay the hardware allows (about 90 ms camera-to-screen measured on a Galaxy S22).
+- Windows virtual camera (DirectShow/Media Foundation) plus automatic lip-sync that delays the microphone by the measured video delay.
+- Hardware decode on the PC (D3D11VA) with software fallback; automatic reconnect when the cable is unplugged and replugged.
+- One design language on both devices: custom-drawn "machined key" switches, sliders and icon buttons, written once in Dear ImGui (PC) and ported to custom Android views.
+- Everything is built in the cloud with GitHub Actions; both apps update themselves from GitHub Releases.
+
+**Tech:** Kotlin, Camera2, MediaCodec, Material 3 (phone) / C++17, Dear ImGui, SDL2, FFmpeg, Windows virtual camera APIs (PC) / PowerShell installer, GitHub Actions.
+
 ## Requirements
 
 - Windows 11 for the virtual camera (the preview window also works on Windows 10)
@@ -126,3 +149,7 @@ Builds run on GitHub Actions (no Visual Studio needed). Push to `main`:
 Edit `RELEASE_NOTES.md` / `RELEASE_NOTES_DESKTOP.md` before each push: they are the "What's new" text shown in the update dialogs. Developer notes and the full history are in [HANDOFF.md](HANDOFF.md).
 
 The icons in the PC app are from [Lucide](https://lucide.dev) (see `pc-vcam/LUCIDE-LICENSE.txt`).
+
+## License
+
+Timbra's own code is released under the [MIT License](LICENSE). Third-party components keep their own licenses: Dear ImGui (MIT), SDL2 (zlib), FFmpeg (LGPL, shared build), Lucide icons (ISC, see `pc-vcam/LUCIDE-LICENSE.txt`), and the Inter and Sora fonts (SIL Open Font License).

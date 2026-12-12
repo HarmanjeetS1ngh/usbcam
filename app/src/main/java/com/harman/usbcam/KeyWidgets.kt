@@ -35,12 +35,14 @@ class KeyPal(c: Context) {
     val high: Int
     val card: Int
     val onSurf: Int
+    val onPri: Int
     val stage: Int
     init {
         val surf = MaterialColors.getColor(c, com.google.android.material.R.attr.colorSurface, Color.BLACK)
         lt = ColorUtils.calculateLuminance(surf) > 0.5
         pri = MaterialColors.getColor(c, com.google.android.material.R.attr.colorPrimary, 0xFFC24A00.toInt())
         outl = MaterialColors.getColor(c, com.google.android.material.R.attr.colorOutline, 0xFF707070.toInt())
+        onPri = MaterialColors.getColor(c, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE)
         onSurf = MaterialColors.getColor(c, com.google.android.material.R.attr.colorOnSurface, if (lt) 0xFF161616.toInt() else 0xFFEDEDED.toInt())
         high = MaterialColors.getColor(c, com.google.android.material.R.attr.colorSurfaceContainerHigh, if (lt) 0xFFE8E8E8.toInt() else 0xFF2C2C2C.toInt())
         card = MaterialColors.getColor(c, com.google.android.material.R.attr.colorSurfaceContainer, if (lt) Color.WHITE else 0xFF1D1D1D.toInt())
@@ -87,7 +89,7 @@ internal object KeyDraw {
     }
 
     /** Raised machined key: soft shadow, metal gradient, gloss, light bounce, lit rim. hv 0..1 = hover/press brightness, lit 0..1 = LED-on (rim + glow in the brand colour). */
-    fun key(cv: Canvas, pal: KeyPal, dp: Float, x: Float, y: Float, w: Float, h: Float, kr: Float, hv: Float, lit: Float = 0f) {
+    fun key(cv: Canvas, pal: KeyPal, dp: Float, x: Float, y: Float, w: Float, h: Float, kr: Float, hv: Float, lit: Float = 0f, tintTop: Int = 0, tintBot: Int = 0) {
         val lt = pal.lt; val x1 = x + w; val y1 = y + h; val so = 1.6f * dp
         val shA = if (lt) 0.16f else 0.34f
         for (i in 3 downTo 1) { val e = i * 1.2f * dp; rr(cv, x - e, y + so - e, x1 + e, y1 + so + e, kr + e, a(Color.BLACK, shA * 0.22f)) }
@@ -95,7 +97,7 @@ internal object KeyDraw {
         rr(cv, x, y + so, x1, y1 + so, kr, a(Color.BLACK, shA))
         val top = if (lt) mix(Color.WHITE, 0xFFEDEDED.toInt(), 0.5f * hv) else mix(pal.outl, Color.WHITE, 0.46f + 0.14f * hv)
         val bot = if (lt) 0xFFC4C4C4.toInt() else mix(pal.outl, Color.BLACK, 0.46f - 0.08f * hv)
-        rrGrad(cv, x, y, x1, y1, kr, top, bot)
+        rrGrad(cv, x, y, x1, y1, kr, if (tintTop != 0) tintTop else top, if (tintBot != 0) tintBot else bot)
         rrGrad(cv, x + 1.3f * dp, y + 1.3f * dp, x1 - 1.3f * dp, y + h * 0.52f, kr - 1.3f * dp, a(Color.WHITE, (if (lt) 0.60f else 0.34f) + 0.02f), a(Color.WHITE, 0.02f))
         rrGrad(cv, x + 1.6f * dp, y + h * 0.64f, x1 - 1.6f * dp, y1 - 1.3f * dp, kr - 1.6f * dp, a(Color.WHITE, 0f), a(Color.WHITE, 0.12f))
         val litRim = mix(pal.pri, Color.WHITE, 0.25f)
@@ -291,10 +293,13 @@ class KeyIconButton @JvmOverloads constructor(ctx: Context, attrs: AttributeSet?
         lit = animTo(lit, lg, 16f, dt); hv = animTo(hv, hg, 14f, dt)
         val side = min(width, height) - 8f * dp
         val x = (width - side) / 2f; val y = (height - side) / 2f
-        KeyDraw.key(cv, pal, dp, x, y, side, side, 0.30f * side, hv, lit)
+        // Not grey (grey reads as "disabled"): resting = dark glass key with a white icon, checked = brand-orange key with a dark-on-orange icon
+        val dkTop = KeyDraw.mix(0xFF3C3C40.toInt(), Color.WHITE, 0.10f * hv); val dkBot = KeyDraw.mix(0xFF18181A.toInt(), Color.WHITE, 0.06f * hv)
+        val orTop = KeyDraw.mix(pal.pri, Color.WHITE, 0.30f + 0.10f * hv); val orBot = KeyDraw.mix(pal.pri, Color.BLACK, 0.30f - 0.06f * hv)
+        KeyDraw.key(cv, pal, dp, x, y, side, side, 0.30f * side, hv, lit, KeyDraw.mix(dkTop, orTop, lit), KeyDraw.mix(dkBot, orBot, lit))
         icon?.let { d ->
             val s = min(28f * dp, side * 0.58f); val cx = width / 2f; val cy = height / 2f
-            d.setTint(KeyDraw.mix(pal.onSurf, pal.pri, lit))
+            d.setTint(KeyDraw.mix(0xFFF4F4F4.toInt(), pal.onPri, lit))
             d.setBounds((cx - s / 2f).roundToInt(), (cy - s / 2f).roundToInt(), (cx + s / 2f).roundToInt(), (cy + s / 2f).roundToInt())
             d.draw(cv)
         }
