@@ -2,3 +2,4 @@
 - 🎨 Camera screen buttons are no longer grey (grey looked disabled): dark keys with white icons, orange when on
 - 📐 Camera settings panel (ISO, shutter, EV, focus, white balance) has even spacing and one consistent button style
 - 🔔 The update toast stays in one place and sits a little higher, clear of the navigation bar
+- 📐 More room between the Auto button and the slider
