@@ -1,1 +1,1 @@
-- 🎛️ Toggle: removed the orange glow, smooth fade between the key ridges and the loading spinner
+- 🎛️ Bitrate slider and buttons now share the new raised look of the toggle switches

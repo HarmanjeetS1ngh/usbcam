@@ -371,3 +371,6 @@ Problem: video reaches the apps ~90 ms (S22) to ~300 ms (Realme 7) after exposur
 
 ## M20d Toggle: no glow, ridge<->spinner cross-fade (SwitchGfx now takes `sp` 0..1) - syntax-checked, not built
 - Removed the orange LED halo and the scanning light (both themes). `sp` = Anim(iid^0x99, busy?1:0, 9): the ridges fade out while the dark well grows/fades in with the comet (and the I/O mark fades), and the reverse when work ends. SwitchBusy and Switch share the id so the fade carries across.
+
+## M21 Shared control styling (usbcam_gui.inc) - not built
+- KeyGfx/KeyRidges extracted from SwitchGfx; BitrateSlider now has a recessed track (inner shadow, outline, orange fill) and the machined key as thumb (fixed size, hover/press only brighten; halo and card ring removed); PillButton is subtly raised (gradient moves away from the text colour so contrast never drops; pressed = inverted; lit rim). Focus rings and keyboard handling untouched. Segmented control and combo boxes NOT restyled yet.

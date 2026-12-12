@@ -455,6 +455,42 @@ static void HaloRR(ImDrawList* dl, float x0, float y0, float x1, float y1, float
     BandAA(dl, a, 0.0f, 1.0f, b, 0.0f, 0.0f, n, [&](float) { return c; });
 }
 
+// raised machined key (shared by the switch and the slider): soft shadow, metal gradient, gloss, lit rim. hv 0..1 = hover brightness
+static void KeyGfx(ImDrawList* dl, float tx, float ty, float tw, float th, float kr, float hv) {
+    const float sc = g_sc; const bool lt = IsLight();
+    const ImVec4 blk(0, 0, 0, 1), wht(1, 1, 1, 1);
+    auto A = [](ImVec4 c, float a) { c.w = a; return c; };
+    const float tx1 = tx + tw, ty1 = ty + th;
+    // soft drop shadow
+    { float so = 1.6f * sc; ImVec4 sc4 = A(blk, lt ? 0.16f : 0.34f);
+      HaloRR(dl, tx, ty + so, tx1, ty1 + so, kr, 4.0f * sc, sc4);
+      FillRR(dl, tx, ty + so, tx1, ty1 + so, kr, [&](float) { return sc4; }); }
+    // key body: metal gradient, brighter on hover
+    ImVec4 top = lt ? Mix(Hx(0xFFFFFF), Hx(0xEDEDED), 0.5f * hv) : Mix(g_pal.outl, wht, 0.46f + 0.14f * hv);
+    ImVec4 bot = lt ? Hx(0xC4C4C4) : Mix(g_pal.outl, blk, 0.46f - 0.08f * hv);
+    FillRR(dl, tx, ty, tx1, ty1, kr, [&](float y) { return Lerp4(top, bot, (y - ty) / th); });
+    // gloss on the upper half, light bounce at the bottom
+    FillRR(dl, tx + 1.3f * sc, ty + 1.3f * sc, tx1 - 1.3f * sc, ty + th * 0.52f, kr - 1.3f * sc,
+           [&](float y) { return A(wht, (lt ? 0.60f : 0.34f) * (1.0f - (y - ty) / (th * 0.52f)) + 0.02f); });
+    FillRR(dl, tx + 1.6f * sc, ty + th * 0.64f, tx1 - 1.6f * sc, ty1 - 1.3f * sc, kr - 1.6f * sc,
+           [&](float y) { return A(wht, (lt ? 0.12f : 0.12f) * ((y - ty - th * 0.64f) / (th * 0.36f))); });
+    // rim: lit from above (light at the top, dark at the bottom)
+    RingRR(dl, tx, ty, tx1, ty1, kr, std::max(1.2f * sc, 1.5f), [&](float y) {
+        float u = (y - ty) / th; return Lerp4(A(wht, lt ? 0.95f : 0.55f), A(blk, lt ? 0.34f : 0.55f), u); });
+}
+// three machined ridges (dark groove with a light lip); fo = opacity
+static void KeyRidges(ImDrawList* dl, float tx, float ty, float tw, float th, float fo) {
+    const float sc = g_sc; const bool lt = IsLight();
+    const ImVec4 blk(0, 0, 0, 1), wht(1, 1, 1, 1);
+    auto A = [](ImVec4 c, float a) { c.w = a; return c; };
+    if (fo <= 0.01f) return;
+    const float gy0 = ty + th * 0.28f, gy1 = ty + th * 0.72f, gw = 2.0f * sc;
+    for (int k = -1; k <= 1; k++) {
+        float gx = tx + tw * 0.5f + k * 4.0f * sc - gw * 0.5f;
+        FillRR(dl, gx, gy0, gx + gw, gy1, gw * 0.5f, [&](float y) { return A(blk, fo * (lt ? 0.30f : 0.52f) * (0.85f + 0.15f * (y - gy0) / (gy1 - gy0))); });
+        FillRR(dl, gx + gw * 0.75f, gy0 + sc, gx + gw * 0.75f + sc * 1.2f, gy1 + sc, sc * 0.6f, [&](float) { return A(wht, fo * (lt ? 0.85f : 0.30f)); });
+    }
+}
 // hardware-style rocker switch: recessed track with an LED glow when on, raised machined key with gloss, bevel and ridges, I / O mark (52x30dp)
 // spin = working: the track runs a scanning light and the key shows a comet spinner. The key never changes size (hover only brightens it).
 static void SwitchGfx(ImDrawList* dl, ImVec2 p, float t, float hv, float sp) {   // sp 0..1: how far into the working state (eased by the caller)
@@ -477,38 +513,15 @@ static void SwitchGfx(ImDrawList* dl, ImVec2 p, float t, float hv, float sp) {  
     // key geometry (fixed size)
     const float tw = 24.0f * sc, th = 22.0f * sc;
     const float tx = floorf(p.x + 4.0f * sc + (w - 8.0f * sc - tw) * t + 0.5f), ty = floorf(p.y + (h - th) * 0.5f + 0.5f), kr = 6.0f * sc;
-    const float tx1 = tx + tw, ty1 = ty + th;
     // I / O mark on the free side of the track
     if (sp < 0.99f) {
         const float fo = 1.0f - sp;
         if (t > 0.02f) { float x = p.x + 12.0f * sc; dl->AddRectFilled(ImVec2(x, p.y + h * 0.5f - 5.0f * sc), ImVec2(x + 2.0f * sc, p.y + h * 0.5f + 5.0f * sc), Cu(A(Mix(g_pal.pri, wht, 0.85f), t * fo)), sc); }
         if (t < 0.98f) dl->AddCircle(ImVec2(p.x + w - 12.0f * sc, p.y + h * 0.5f), 3.6f * sc, Cu(A(g_pal.outl, (1.0f - t) * fo)), 24, 1.6f * sc);
     }
-    // soft drop shadow
-    { float so = 1.6f * sc; ImVec4 sc4 = A(blk, lt ? 0.16f : 0.34f);
-      HaloRR(dl, tx, ty + so, tx1, ty1 + so, kr, 4.0f * sc, sc4);
-      FillRR(dl, tx, ty + so, tx1, ty1 + so, kr, [&](float) { return sc4; }); }
-    // key body: metal gradient, brighter on hover
-    ImVec4 top = lt ? Mix(Hx(0xFFFFFF), Hx(0xEDEDED), 0.5f * hv) : Mix(g_pal.outl, wht, 0.46f + 0.14f * hv);
-    ImVec4 bot = lt ? Hx(0xC4C4C4) : Mix(g_pal.outl, blk, 0.46f - 0.08f * hv);
-    FillRR(dl, tx, ty, tx1, ty1, kr, [&](float y) { return Lerp4(top, bot, (y - ty) / th); });
-    // gloss on the upper half, light bounce at the bottom
-    FillRR(dl, tx + 1.3f * sc, ty + 1.3f * sc, tx1 - 1.3f * sc, ty + th * 0.52f, kr - 1.3f * sc,
-           [&](float y) { return A(wht, (lt ? 0.60f : 0.34f) * (1.0f - (y - ty) / (th * 0.52f)) + 0.02f); });
-    FillRR(dl, tx + 1.6f * sc, ty + th * 0.64f, tx1 - 1.6f * sc, ty1 - 1.3f * sc, kr - 1.6f * sc,
-           [&](float y) { return A(wht, (lt ? 0.12f : 0.12f) * ((y - ty - th * 0.64f) / (th * 0.36f))); });
-    // rim: lit from above (light at the top, dark at the bottom)
-    RingRR(dl, tx, ty, tx1, ty1, kr, std::max(1.2f * sc, 1.5f), [&](float y) {
-        float u = (y - ty) / th; return Lerp4(A(wht, lt ? 0.95f : 0.55f), A(blk, lt ? 0.34f : 0.55f), u); });
+    KeyGfx(dl, tx, ty, tw, th, kr, hv);
     // grip ridges <-> spinner cross-fade (sp eased by the caller): the ridges fade out while the well and comet fade in and grow
-    if (sp < 0.99f) {   // machined ridges: dark groove with a light lip beside it
-        const float fo = 1.0f - sp, gy0 = ty + th * 0.28f, gy1 = ty + th * 0.72f, gw = 2.0f * sc;
-        for (int k = -1; k <= 1; k++) {
-            float gx = tx + tw * 0.5f + k * 4.0f * sc - gw * 0.5f;
-            FillRR(dl, gx, gy0, gx + gw, gy1, gw * 0.5f, [&](float y) { return A(blk, fo * (lt ? 0.30f : 0.52f) * (0.85f + 0.15f * (y - gy0) / (gy1 - gy0))); });
-            FillRR(dl, gx + gw * 0.75f, gy0 + sc, gx + gw * 0.75f + sc * 1.2f, gy1 + sc, sc * 0.6f, [&](float) { return A(wht, fo * (lt ? 0.85f : 0.30f)); });
-        }
-    }
+    KeyRidges(dl, tx, ty, tw, th, 1.0f - sp);
     if (sp > 0.01f) {   // dark well in the key with an orange comet circling in it
         ImVec2 c(tx + tw * 0.5f, ty + th * 0.5f); const float gr = 0.55f + 0.45f * sp, R = 6.5f * sc * gr, a0 = tm * 7.0f;
         dl->AddCircleFilled(c, R + 2.5f * sc * gr, Cu(A(blk, sp * (lt ? 0.20f : 0.45f))), 32);
@@ -725,8 +738,13 @@ static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* un
 
     float t = (float)(*v - lo) / (float)(hi - lo), kx = x0 + (x1 - x0) * t;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(ImVec2(p.x, cy - trk * 0.5f), ImVec2(p.x + w, cy + trk * 0.5f), Cu(Mix(g_pal.card, g_pal.outl, 0.55f)), trk * 0.5f);   // inactive track
-    dl->AddRectFilled(ImVec2(p.x, cy - trk * 0.5f), ImVec2(kx, cy + trk * 0.5f), Cu(g_pal.pri), trk * 0.5f);                                    // active part
+    {   // recessed track (same language as the switch): inner shadow, grey outline (>= 3:1), orange fill
+        const bool lt = IsLight(); const ImVec4 blk(0, 0, 0, 1); const float t0 = cy - trk * 0.5f, t1 = cy + trk * 0.5f;
+        FillRR(dl, p.x, t0, p.x + w, t1, trk * 0.5f, [&](float) { return Mix(g_pal.card, g_pal.outl, 0.55f); });
+        if (kx > p.x + trk) FillRR(dl, p.x, t0, kx, t1, trk * 0.5f, [&](float) { return g_pal.pri; });
+        FillRR(dl, p.x, t0, p.x + w, t1, trk * 0.5f, [&](float y) { ImVec4 c = blk; c.w = (lt ? 0.26f : 0.55f) * (1.0f - (y - t0) / trk); return c; });
+        dl->AddRect(ImVec2(p.x + 0.5f * sc, t0 + 0.5f * sc), ImVec2(p.x + w - 0.5f * sc, t1 - 0.5f * sc), Cu(g_pal.outl), trk * 0.5f, 0, sc);
+    }
 
     // marks: the ends and every 10 in between (dots on the track, numbers underneath)
     int mk[16], nm = 0; mk[nm++] = lo;
@@ -745,10 +763,9 @@ static bool BitrateSlider(const char* id, int* v, int lo, int hi, const char* un
 
     ImGuiID iid = ImGui::GetItemID();
     float hv = Anim(iid ^ 0x51u, (hov || act) ? 1.0f : 0.0f, 16.0f), ac = Anim(iid ^ 0x52u, act ? 1.0f : 0.0f, 20.0f);
-    float ks = kr * (1.0f + 0.06f * ac);
-    if (hv > 0.01f) { ImVec4 hc = g_pal.pri; hc.w = (0.12f + 0.14f * ac) * hv; float hs = ks * 1.6f; dl->AddRectFilled(ImVec2(kx - hs, cy - hs), ImVec2(kx + hs, cy + hs), Cu(hc), hs * 0.38f); }   // hover / press halo
-    { float rs = ks + 3.0f * sc; dl->AddRectFilled(ImVec2(kx - rs, cy - rs), ImVec2(kx + rs, cy + rs), Cu(g_pal.card), rs * 0.38f); }   // card-coloured ring separates the thumb from the track
-    dl->AddRectFilled(ImVec2(kx - ks, cy - ks), ImVec2(kx + ks, cy + ks), Cu(g_pal.pri), ks * 0.38f);   // rounded square thumb
+    (void)ac;   // the key keeps its size (hover/press only brighten it)
+    { const float kw = 22.0f * sc, kh = 26.0f * sc, kx0 = floorf(kx - kw * 0.5f + 0.5f), ky0 = floorf(cy - kh * 0.5f + 0.5f);
+      KeyGfx(dl, kx0, ky0, kw, kh, 7.0f * sc, std::max(hv, 0.6f * ac)); KeyRidges(dl, kx0, ky0, kw, kh, 1.0f); }
     FocusRing(dl, p, ImVec2(p.x + w, p.y + th), S(10));
     ImGui::Dummy(ImVec2(0, lh + 4.0f * sc));   // room for the mark labels
     return ch;
@@ -890,7 +907,17 @@ static bool PillButton(const char* id, const char* label, bool filled) {
     bool hov = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     ImVec4 bg = filled ? g_pal.pri : g_pal.secC, fg = filled ? g_pal.onPri : g_pal.onSecC;
-    dl->AddRectFilled(p, q, Cu(Mix(bg, fg, (act ? 0.16f : 0.10f) * Anim(ImGui::GetItemID() ^ 0x89u, hov ? 1.0f : 0.0f, 16.0f))), h * 0.5f);
+    {   // subtly raised: the gradient only moves away from the text colour, so text contrast never drops; pressed = inverted
+        const bool lt = IsLight(); const ImVec4 blk(0, 0, 0, 1), wht(1, 1, 1, 1);
+        ImVec4 b0 = Mix(bg, fg, (act ? 0.16f : 0.10f) * Anim(ImGui::GetItemID() ^ 0x89u, hov ? 1.0f : 0.0f, 16.0f));
+        bool darkText = (fg.x * 0.299f + fg.y * 0.587f + fg.z * 0.114f) < 0.5f;
+        ImVec4 hi = darkText ? Mix(b0, wht, 0.10f) : b0, lo = darkText ? b0 : Mix(b0, blk, 0.14f);
+        if (act) std::swap(hi, lo);
+        FillRR(dl, p.x, p.y, q.x, q.y, h * 0.5f, [&](float y) { return Lerp4(hi, lo, (y - p.y) / h); });
+        RingRR(dl, p.x, p.y, q.x, q.y, h * 0.5f, std::max(1.0f * g_sc, 1.2f), [&](float y) {
+            float u = (y - p.y) / h; if (act) u = 1.0f - u;
+            return Lerp4(ImVec4(1, 1, 1, lt ? 0.30f : 0.20f), ImVec4(0, 0, 0, lt ? 0.14f : 0.25f), u); });
+    }
     DText(dl, f_label, ImVec2(p.x + (w - ts.x) * 0.5f, p.y + (h - ts.y) * 0.5f), Cu(fg), label);
     FocusRing(dl, p, q, h * 0.5f);
     return pr;
