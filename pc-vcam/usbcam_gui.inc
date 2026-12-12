@@ -457,32 +457,20 @@ static void HaloRR(ImDrawList* dl, float x0, float y0, float x1, float y1, float
 
 // hardware-style rocker switch: recessed track with an LED glow when on, raised machined key with gloss, bevel and ridges, I / O mark (52x30dp)
 // spin = working: the track runs a scanning light and the key shows a comet spinner. The key never changes size (hover only brightens it).
-static void SwitchGfx(ImDrawList* dl, ImVec2 p, float t, float hv, bool spin) {
+static void SwitchGfx(ImDrawList* dl, ImVec2 p, float t, float hv, float sp) {   // sp 0..1: how far into the working state (eased by the caller)
     const float sc = g_sc, w = 52.0f * sc, h = 30.0f * sc, rr = 9.0f * sc;
     const bool lt = IsLight();
     const ImVec4 blk(0, 0, 0, 1), wht(1, 1, 1, 1);
     auto A = [](ImVec4 c, float a) { c.w = a; return c; };
     const float tm = (float)ImGui::GetTime();
-    const float pulse = spin ? 0.5f + 0.5f * sinf(tm * 6.0f) : 0.0f;
+    const float pulse = sp * (0.5f + 0.5f * sinf(tm * 6.0f));
     const ImVec2 pe(p.x + w, p.y + h);
-    // LED glow around the track (fades in with t; breathes while working)
-    { float g = std::max(t, 0.55f * pulse); if (g > 0.01f) HaloRR(dl, p.x, p.y, pe.x, pe.y, rr, 6.0f * sc, A(g_pal.pri, (lt ? 0.34f : 0.42f) * g)); }
     // recessed track + smooth inner shadow (one linear gradient over the whole height)
     ImVec4 offc = lt ? Mix(g_pal.stage, g_pal.outl, 0.12f) : Mix(g_pal.stage, g_pal.high, 0.25f + 0.12f * hv);
     ImVec4 onc = Mix(g_pal.pri, blk, lt ? 0.0f : 0.25f), tc = Mix(offc, onc, t);
     FillRR(dl, p.x, p.y, pe.x, pe.y, rr, [&](float) { return tc; });
     const float sh = lt ? 0.26f : 0.58f;
     FillRR(dl, p.x, p.y, pe.x, pe.y, rr, [&](float y) { return A(blk, sh * (1.0f - (y - p.y) / h)); });
-    // working: a light sweeps along the track
-    if (spin) {
-        float ph = 0.5f + 0.5f * sinf(tm * 4.0f), bw = 14.0f * sc;
-        float x0 = p.x + rr + (w - 2.0f * rr - bw) * ph;
-        ImVec4 c = Mix(g_pal.pri, wht, 0.55f);
-        dl->PushClipRect(ImVec2(p.x + rr, p.y + sc), ImVec2(pe.x - rr, pe.y - sc), true);
-        dl->AddRectFilledMultiColor(ImVec2(x0 - bw, p.y + 4.0f * sc), ImVec2(x0, pe.y - 4.0f * sc), Cu(A(c, 0.0f)), Cu(A(c, 0.55f)), Cu(A(c, 0.55f)), Cu(A(c, 0.0f)));
-        dl->AddRectFilledMultiColor(ImVec2(x0, p.y + 4.0f * sc), ImVec2(x0 + bw, pe.y - 4.0f * sc), Cu(A(c, 0.55f)), Cu(A(c, 0.0f)), Cu(A(c, 0.0f)), Cu(A(c, 0.55f)));
-        dl->PopClipRect();
-    }
     // outline: grey when off (>= 3:1), bright rim when on
     ImVec4 o = Mix(g_pal.outl, Mix(g_pal.pri, wht, 0.25f), std::max(t, pulse));
     dl->AddRect(ImVec2(p.x + 0.5f * sc, p.y + 0.5f * sc), ImVec2(pe.x - 0.5f * sc, pe.y - 0.5f * sc), Cu(o), rr, 0, 1.5f * sc);
@@ -491,9 +479,10 @@ static void SwitchGfx(ImDrawList* dl, ImVec2 p, float t, float hv, bool spin) {
     const float tx = floorf(p.x + 4.0f * sc + (w - 8.0f * sc - tw) * t + 0.5f), ty = floorf(p.y + (h - th) * 0.5f + 0.5f), kr = 6.0f * sc;
     const float tx1 = tx + tw, ty1 = ty + th;
     // I / O mark on the free side of the track
-    if (!spin) {
-        if (t > 0.02f) { float x = p.x + 12.0f * sc; dl->AddRectFilled(ImVec2(x, p.y + h * 0.5f - 5.0f * sc), ImVec2(x + 2.0f * sc, p.y + h * 0.5f + 5.0f * sc), Cu(A(Mix(g_pal.pri, wht, 0.85f), t)), sc); }
-        if (t < 0.98f) dl->AddCircle(ImVec2(p.x + w - 12.0f * sc, p.y + h * 0.5f), 3.6f * sc, Cu(A(g_pal.outl, 1.0f - t)), 24, 1.6f * sc);
+    if (sp < 0.99f) {
+        const float fo = 1.0f - sp;
+        if (t > 0.02f) { float x = p.x + 12.0f * sc; dl->AddRectFilled(ImVec2(x, p.y + h * 0.5f - 5.0f * sc), ImVec2(x + 2.0f * sc, p.y + h * 0.5f + 5.0f * sc), Cu(A(Mix(g_pal.pri, wht, 0.85f), t * fo)), sc); }
+        if (t < 0.98f) dl->AddCircle(ImVec2(p.x + w - 12.0f * sc, p.y + h * 0.5f), 3.6f * sc, Cu(A(g_pal.outl, (1.0f - t) * fo)), 24, 1.6f * sc);
     }
     // soft drop shadow
     { float so = 1.6f * sc; ImVec4 sc4 = A(blk, lt ? 0.16f : 0.34f);
@@ -511,21 +500,23 @@ static void SwitchGfx(ImDrawList* dl, ImVec2 p, float t, float hv, bool spin) {
     // rim: lit from above (light at the top, dark at the bottom)
     RingRR(dl, tx, ty, tx1, ty1, kr, std::max(1.2f * sc, 1.5f), [&](float y) {
         float u = (y - ty) / th; return Lerp4(A(wht, lt ? 0.95f : 0.55f), A(blk, lt ? 0.34f : 0.55f), u); });
-    if (spin) {   // dark well in the key with an orange comet circling in it
-        ImVec2 c(tx + tw * 0.5f, ty + th * 0.5f); const float R = 6.5f * sc, a0 = tm * 7.0f;
-        dl->AddCircleFilled(c, R + 2.5f * sc, Cu(A(blk, lt ? 0.20f : 0.45f)), 32);
-        dl->AddCircle(c, R, Cu(A(wht, 0.14f)), 32, 1.5f * sc);
+    // grip ridges <-> spinner cross-fade (sp eased by the caller): the ridges fade out while the well and comet fade in and grow
+    if (sp < 0.99f) {   // machined ridges: dark groove with a light lip beside it
+        const float fo = 1.0f - sp, gy0 = ty + th * 0.28f, gy1 = ty + th * 0.72f, gw = 2.0f * sc;
+        for (int k = -1; k <= 1; k++) {
+            float gx = tx + tw * 0.5f + k * 4.0f * sc - gw * 0.5f;
+            FillRR(dl, gx, gy0, gx + gw, gy1, gw * 0.5f, [&](float y) { return A(blk, fo * (lt ? 0.30f : 0.52f) * (0.85f + 0.15f * (y - gy0) / (gy1 - gy0))); });
+            FillRR(dl, gx + gw * 0.75f, gy0 + sc, gx + gw * 0.75f + sc * 1.2f, gy1 + sc, sc * 0.6f, [&](float) { return A(wht, fo * (lt ? 0.85f : 0.30f)); });
+        }
+    }
+    if (sp > 0.01f) {   // dark well in the key with an orange comet circling in it
+        ImVec2 c(tx + tw * 0.5f, ty + th * 0.5f); const float gr = 0.55f + 0.45f * sp, R = 6.5f * sc * gr, a0 = tm * 7.0f;
+        dl->AddCircleFilled(c, R + 2.5f * sc * gr, Cu(A(blk, sp * (lt ? 0.20f : 0.45f))), 32);
+        dl->AddCircle(c, R, Cu(A(wht, sp * 0.14f)), 32, 1.5f * sc);
         const int SEG = 28; const float step = 0.10f;
         for (int k = 0; k < SEG; k++) {
             dl->PathArcTo(c, R, a0 - k * step, a0 - (k + 1) * step - 0.01f, 3);
-            dl->PathStroke(Cu(A(Mix(g_pal.pri, wht, k < 3 ? 0.5f : 0.15f), 1.0f - (float)k / SEG)), 0, 2.4f * sc);
-        }
-    } else {   // machined ridges: dark groove with a light lip beside it
-        const float gy0 = ty + th * 0.28f, gy1 = ty + th * 0.72f, gw = 2.0f * sc;
-        for (int k = -1; k <= 1; k++) {
-            float gx = tx + tw * 0.5f + k * 4.0f * sc - gw * 0.5f;
-            FillRR(dl, gx, gy0, gx + gw, gy1, gw * 0.5f, [&](float y) { return A(blk, (lt ? 0.30f : 0.52f) * (0.85f + 0.15f * (y - gy0) / (gy1 - gy0))); });
-            FillRR(dl, gx + gw * 0.75f, gy0 + sc, gx + gw * 0.75f + sc * 1.2f, gy1 + sc, sc * 0.6f, [&](float) { return A(wht, lt ? 0.85f : 0.30f); });
+            dl->PathStroke(Cu(A(Mix(g_pal.pri, wht, k < 3 ? 0.5f : 0.15f), sp * (1.0f - (float)k / SEG))), 0, 2.4f * sc);
         }
     }
 }
@@ -534,7 +525,7 @@ static void SwitchBusy(const char* id, bool target) {
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton(id, ImVec2(w, h));
     ImGuiID iid = ImGui::GetItemID(); const float t = Anim(iid, target ? 1.0f : 0.0f, 16.0f);
-    SwitchGfx(ImGui::GetWindowDrawList(), p, t, 0.0f, true);
+    SwitchGfx(ImGui::GetWindowDrawList(), p, t, 0.0f, Anim(iid ^ 0x99u, 1.0f, 9.0f));
 }
 static bool Switch(const char* id, bool* v) {
     const float sc = g_sc, w = 52.0f * sc, h = 30.0f * sc, rr = 9.0f * sc;
@@ -545,7 +536,7 @@ static bool Switch(const char* id, bool* v) {
     if (hov) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     ImGuiID iid = ImGui::GetItemID();
     const float t = Anim(iid, *v ? 1.0f : 0.0f, 16.0f), hv = Anim(iid ^ 0x77u, hov ? 1.0f : 0.0f, 14.0f);
-    SwitchGfx(ImGui::GetWindowDrawList(), p, t, hv, false);
+    SwitchGfx(ImGui::GetWindowDrawList(), p, t, hv, Anim(iid ^ 0x99u, 0.0f, 9.0f));
     FocusRing(ImGui::GetWindowDrawList(), p, ImVec2(p.x + w, p.y + h), rr);
     return ch;
 }

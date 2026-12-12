@@ -1,1 +1,1 @@
-- 🎛️ Toggle switches redrawn in higher quality: smooth gradients, glossy machined key, soft shadow and glow
+- 🎛️ Toggle: removed the orange glow, smooth fade between the key ridges and the loading spinner

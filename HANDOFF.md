@@ -368,3 +368,6 @@ Problem: video reaches the apps ~90 ms (S22) to ~300 ms (Realme 7) after exposur
 
 ## M20c Toggle quality pass (usbcam_gui.inc: RRPath/BandAA/FillRR/RingRR/HaloRR + SwitchGfx) - UNBUILT visually, syntax-checked against ImGui 1.90.9
 - Removed the clipped-slice gradients (visible bands). Shapes are now triangle meshes with per-vertex colour (exact vertical gradients) and a 1 px alpha fringe (anti-aliased at any DPI/zoom). Track: flat fill + one linear inner-shadow gradient; glow = HaloRR; key = gradient body, gloss, bounce light, lit rim ring, soft shadow, machined ridges. Uses ImGui::GetFontTexUvWhitePixel() (public API) for the white pixel UV.
+
+## M20d Toggle: no glow, ridge<->spinner cross-fade (SwitchGfx now takes `sp` 0..1) - syntax-checked, not built
+- Removed the orange LED halo and the scanning light (both themes). `sp` = Anim(iid^0x99, busy?1:0, 9): the ridges fade out while the dark well grows/fades in with the comet (and the I/O mark fades), and the reverse when work ends. SwitchBusy and Switch share the id so the fade carries across.
