@@ -43,7 +43,7 @@ function Info($m) { Write-Host "    $m" }
 function Warn($m) { Write-Host "    $m" -ForegroundColor Yellow }
 
 # runs adb and returns its output as one string (adb writes normal messages to stderr, which would abort the script otherwise)
-function Adb([string[]]$a) {
+function Invoke-Adb([string[]]$a) {
     $old = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -109,12 +109,12 @@ function New-Shortcut($path, $target, $workdir) {
 }
 
 function Wait-Phone([int]$seconds) {
-    Adb @('start-server') | Out-Null
+    Invoke-Adb @('start-server') | Out-Null
     $end = (Get-Date).AddSeconds($seconds)
     $warnedAuth = $false
     $warnedMany = $false
     while ((Get-Date) -lt $end) {
-        $lines = @((Adb @('devices')) -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '\t' })
+        $lines = @((Invoke-Adb @('devices')) -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '\t' })
         $ready = @($lines | Where-Object { $_ -match '\tdevice$' })
         $auth  = @($lines | Where-Object { $_ -match '\tunauthorized$' })
         if ($ready.Count -eq 1) { return $true }
@@ -174,7 +174,7 @@ Ok 'Timbra is installed.'
 
 # ---- 2. adb ----
 Step 'Checking adb (Android Debug Bridge)'
-$found = Get-Command adb -ErrorAction SilentlyContinue
+$found = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($found) {
     $script:adb = $found.Source
     Ok "adb found: $($script:adb)"
@@ -297,16 +297,16 @@ if (-not $SkipPhone) {
         Info 'Settings > Developer options > turn on "USB debugging". Plug the phone in with a USB cable.'
         Info 'Waiting up to 2 minutes for the phone (the installer carries on without it if none shows up) ...'
         if (Wait-Phone 120) {
-            $o = Adb @('install', '-r', $apkPath)
+            $o = Invoke-Adb @('install', '-r', $apkPath)
             if ($o -notmatch 'Success' -and $o -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match') {
                 Info 'An older copy with a different signature is installed - replacing it (the app stores no data).'
-                Adb @('uninstall', $PhonePkg) | Out-Null
-                $o = Adb @('install', $apkPath)
+                Invoke-Adb @('uninstall', $PhonePkg) | Out-Null
+                $o = Invoke-Adb @('install', $apkPath)
             }
             if ($o -match 'Success') {
-                Adb @('shell', 'pm', 'grant', $PhonePkg, 'android.permission.CAMERA') | Out-Null
-                Adb @('shell', 'pm', 'grant', $PhonePkg, 'android.permission.POST_NOTIFICATIONS') | Out-Null
-                Adb @('shell', 'am', 'start', '-n', "$PhonePkg/.MainActivity") | Out-Null
+                Invoke-Adb @('shell', 'pm', 'grant', $PhonePkg, 'android.permission.CAMERA') | Out-Null
+                Invoke-Adb @('shell', 'pm', 'grant', $PhonePkg, 'android.permission.POST_NOTIFICATIONS') | Out-Null
+                Invoke-Adb @('shell', 'am', 'start', '-n', "$PhonePkg/.MainActivity") | Out-Null
                 Ok 'Phone app installed and opened.'
                 $phoneState = 'installed'
             } else {

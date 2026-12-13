@@ -383,3 +383,6 @@ Problem: video reaches the apps ~90 ms (S22) to ~300 ms (Realme 7) after exposur
 
 ## Release cleanup
 - Untracked obs-plugin, removed one-off scripts, added screenshots to README.
+
+## Installer fix (2026-12-13)
+- install.ps1: function `Adb` shadowed adb.exe (PowerShell ignores case), so the adb path was empty. Renamed to `Invoke-Adb`; `Get-Command adb -CommandType Application`. Not yet tested on Windows.

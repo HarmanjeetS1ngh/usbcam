@@ -1,1 +1,1 @@
-- 🎚️ Bitrate slider: all steps are evenly spaced, with a dot and a label on every supported value
+- 🔧 Fixed the installer stopping at the phone step because it could not find adb
