@@ -383,19 +383,65 @@ static bool flush_sel(SOCKET ctl) {
     { std::lock_guard<std::mutex> l(g_selmu); if (g_pending_sel.empty()) g_pending_sel = sel; }   // not delivered: keep it for the next try
     return false;
 }
+// ---- adb self-healing ----
+// Failure modes seen in the field: (1) adb server wedged/stale after boot -> state "offline" or no device although the phone is
+// plugged in, until the app is restarted; (2) another adb.exe (Android Studio, vendor tools) on PATH with a different version kills
+// our server ("server version doesn't match"); (3) "unauthorized" that never resolves. We now pin the adb that ships with Timbra
+// (if any), and recover step by step: reconnect, then kill-server/start-server (rate limited), instead of waiting forever.
+static std::string g_adb_hint;   // detail line for the status while we wait (read by net_main)
+static void adb_pin_path() {
+    wchar_t exe[MAX_PATH] = {}; GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring d(exe); size_t sl = d.find_last_of(L"\\/"); if (sl == std::wstring::npos) return;
+    d.resize(sl); std::wstring pt = d + L"\\platform-tools";
+    if (GetFileAttributesW((pt + L"\\adb.exe").c_str()) == INVALID_FILE_ATTRIBUTES) return;   // not installed next to us: keep PATH adb
+    DWORD n = GetEnvironmentVariableW(L"PATH", nullptr, 0);
+    std::wstring cur(n ? n : 1, L'\0'); if (n) { GetEnvironmentVariableW(L"PATH", &cur[0], n); cur.resize(n - 1); }
+    SetEnvironmentVariableW(L"PATH", (pt + L";" + cur).c_str());
+    ulog("[adb] pinned to the adb next to Timbra");
+}
+static void adb_restart_server(const char* why) {
+    static int64_t last = 0;
+    int64_t now = (int64_t)GetTickCount64();
+    if (last && now - last < 25000) return;   // never in a tight loop
+    last = now;
+    ulog("[adb] restarting the adb server (%s)", why);
+    run_out("adb kill-server 2>&1", 8000);
+    run_out("adb start-server 2>&1", 20000);
+}
 static bool adb_ready() {
+    static std::string prev;
+    static int64_t bad_since = 0, last_reconnect = 0;
+    static int restarts = 0;
+    int64_t now = (int64_t)GetTickCount64();
     std::string o = run_out("adb get-state 2>&1", 20000);   // the first call after boot starts the adb server (can take a few seconds)
     size_t nl = o.find_last_of('\n');
     std::string st = nl == std::string::npos ? o : o.substr(nl + 1);
     while (!st.empty() && (st.back() == '\r' || st.back() == ' ')) st.pop_back();
-    static std::string prev;
     if (st != prev) { ulog("[adb] state: %s", st.empty() ? "(no output)" : st.c_str()); prev = st; }
-    if (st != "device") return false;
-    for (int port : { 5000, 5002 }) {
-        std::string f = run_out("adb forward tcp:" + std::to_string(port) + " tcp:" + std::to_string(port) + " 2>&1", 10000);
-        if (f.find("error") != std::string::npos) { ulog("[adb] forward %d failed: %s", port, f.c_str()); return false; }
+    if (st == "device") {
+        bad_since = 0; restarts = 0; g_adb_hint.clear();
+        for (int port : { 5000, 5002 }) {
+            std::string f = run_out("adb forward tcp:" + std::to_string(port) + " tcp:" + std::to_string(port) + " 2>&1", 10000);
+            if (f.find("error") != std::string::npos) { ulog("[adb] forward %d failed: %s", port, f.c_str()); adb_restart_server("forward failed"); return false; }
+        }
+        return true;
     }
-    return true;
+    if (!bad_since) bad_since = now;
+    int64_t bad = now - bad_since;
+    bool unauth = st.find("unauthorized") != std::string::npos;
+    bool offline = st.find("offline") != std::string::npos;
+    if (unauth) {
+        g_adb_hint = "Tap Allow on the phone (tick Always allow from this computer)";
+        if (now - last_reconnect > 20000) { last_reconnect = now; run_out("adb reconnect 2>&1", 8000); }   // makes the phone show its prompt again
+    } else {
+        g_adb_hint = "Plug in the phone with a USB cable (USB debugging on)";
+        if (offline && bad > 4000 && now - last_reconnect > 8000) { last_reconnect = now; ulog("[adb] reconnect offline"); run_out("adb reconnect offline 2>&1", 8000); }
+        // offline / no device / garbage output for a while: the server is probably wedged. A few restarts, then only every 2 minutes
+        // (so a phone that is really unplugged does not make us kill other tools' adb all the time).
+        int64_t need = restarts < 3 ? 12000 : 120000;
+        if (bad > need && (offline || !st.empty() || restarts < 3)) { adb_restart_server(offline ? "offline" : "no device"); restarts++; bad_since = (int64_t)GetTickCount64(); }
+    }
+    return false;
 }
 static int64_t json_int(const std::string& s, const char* key) {
     size_t p = s.find(key);
@@ -609,14 +655,20 @@ static void session() {
 }
 
 static void net_main() {
+    adb_pin_path();
     while (g_run) {
         if (!need_stream()) {
             if (get_status().rfind("idle", 0) != 0 && get_status().rfind("starting", 0) != 0) set_status("idle (no app is using the camera)", "Waiting for an app to open the camera");
             sleep_ms(150); continue;
         }
-        set_status("waiting for phone (adb)", "Plug in the phone with a USB cable (USB debugging on)");
+        set_status("waiting for phone (adb)", g_adb_hint.empty() ? "Plug in the phone with a USB cable (USB debugging on)" : g_adb_hint);
         if (!adb_ready()) { sleep_ms(1500); continue; }
+        int64_t t0 = (int64_t)GetTickCount64();
         session();
+        // adb says "device" but the session keeps dying within seconds (stale forward, dead phone-side port): clean restart of the server
+        static int quick_fails = 0;
+        if (g_run && (int64_t)GetTickCount64() - t0 < 6000) { if (++quick_fails >= 3) { quick_fails = 0; adb_restart_server("sessions keep failing"); } }
+        else quick_fails = 0;
         if (g_run) sleep_ms(800);
     }
 }

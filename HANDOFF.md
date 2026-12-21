@@ -386,3 +386,6 @@ Problem: video reaches the apps ~90 ms (S22) to ~300 ms (Realme 7) after exposur
 
 ## Installer fix (2026-12-13)
 - install.ps1: function `Adb` shadowed adb.exe (PowerShell ignores case), so the adb path was empty. Renamed to `Invoke-Adb`; `Get-Command adb -CommandType Application`. Not yet tested on Windows.
+
+## Dec 2026: adb reconnect fix (usbcam-m21-adbfix.zip, UNTESTED, not compiled)
+Bug: after boot / over time the phone stops connecting; user had to revoke USB debugging authorisations or restart the desktop client. Cause (by code reading): `adb_ready()` only polled `get-state` and waited forever on offline/unauthorized/wedged server, and a different adb.exe on PATH could kill our server. Fix, only `pc-vcam/usbcam_vcam.cpp`: `adb_pin_path()` (prefers `platform-tools` next to the exe), `adb_restart_server()` (kill/start, 25 s cooldown), `adb_ready()` state machine (offline -> `reconnect offline` after 4 s; offline/no device > 12 s -> restart server, max 3 quick tries then every 2 min; unauthorized -> hint "Tap Allow" + `adb reconnect` every 20 s), `net_main` restarts the server after 3 sessions that die within 6 s. Log lines `[adb] ...` in %TEMP%\usbcam-vcam.log.
