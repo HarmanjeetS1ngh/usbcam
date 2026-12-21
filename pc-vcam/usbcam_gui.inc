@@ -635,6 +635,19 @@ static void MetricRow(int icon, const char* label, const char* value, float frac
 // small label above a field
 static void FieldLabel(const char* t) { TextC(f_med, g_pal.onVar, t); Gap(6); }
 
+// cuts a label with "..." so it is at most maxw wide (UTF-8 safe, ASCII dots because not every font has the ellipsis glyph)
+static std::string FitText(ImFont* f, const char* label, float maxw) {
+    std::string shown = label;
+    if (TSize(f, shown.c_str()).x <= maxw) return shown;
+    while (!shown.empty()) {
+        size_t n = shown.size() - 1;
+        while (n > 0 && ((unsigned char)shown[n] & 0xC0) == 0x80) n--;
+        shown.resize(n);
+        while (!shown.empty() && shown.back() == ' ') shown.pop_back();
+        if (TSize(f, (shown + "...").c_str()).x <= maxw) break;
+    }
+    return shown + "...";
+}
 // ---- modern dropdown: rounded field with a chevron, floating rounded menu that fades and slides in, roomy items, check on the chosen one ----
 static bool ModernCombo(const char* id, const char* preview, int nItems) {
     const float sc = g_sc, h = 44.0f * sc, r = 12.0f * sc;
@@ -653,9 +666,10 @@ static bool ModernCombo(const char* id, const char* preview, int nItems) {
     dl->AddRectFilled(a, b, Cu(Mix(g_pal.card, g_pal.onSurf, 0.04f + 0.04f * hv)), r);
     dl->AddRect(a, b, Cu(Mix(Mix(g_pal.outV, g_pal.outl, hv), g_pal.pri, ov)), r, 0, 1.5f * sc);
     FocusRing(dl, a, b, r);
-    ImVec2 ts = TSize(f_body, preview);
+    std::string pv = FitText(f_body, preview, w - 14.0f * sc - 46.0f * sc);   // stop well before the chevron
+    ImVec2 ts = TSize(f_body, pv.c_str());
     dl->PushClipRect(ImVec2(a.x, a.y), ImVec2(b.x - 40.0f * sc, b.y), true);
-    DText(dl, f_body, ImVec2(a.x + 14.0f * sc, a.y + (h - ts.y) * 0.5f), Cu(g_pal.onSurf), preview);
+    DText(dl, f_body, ImVec2(a.x + 14.0f * sc, a.y + (h - ts.y) * 0.5f), Cu(g_pal.onSurf), pv.c_str());
     dl->PopClipRect();
     float cx = b.x - 22.0f * sc, cy = a.y + h * 0.5f, q = 4.5f * sc, d = 1.0f - 2.0f * ov;   // chevron turns over as the menu opens
     ImVec2 ch[3] = { ImVec2(cx - q, cy - q * 0.5f * d), ImVec2(cx, cy + q * 0.5f * d), ImVec2(cx + q, cy - q * 0.5f * d) };
@@ -694,8 +708,10 @@ static bool ComboItem(int idx, const char* label, bool sel) {
     ImVec2 a = p, b(p.x + w, p.y + h);
     if (sel) dl->AddRectFilled(a, b, Cu(Mix(g_pal.pop, g_pal.pri, 0.14f + 0.05f * hv)), r);
     else if (hv > 0.01f) dl->AddRectFilled(a, b, Cu(Mix(g_pal.pop, g_pal.onSurf, 0.09f * hv)), r);
-    ImVec2 ts = TSize(f_body, label);
-    DText(dl, f_body, ImVec2(a.x + 12.0f * sc, a.y + (h - ts.y) * 0.5f), Cu(g_pal.onSurf), label);
+    // long names are cut with "..." so they stop before the check mark, with a clear gap (check starts about 27 dp from the right edge)
+    std::string shown = FitText(f_body, label, w - 12.0f * sc - 40.0f * sc);
+    ImVec2 ts = TSize(f_body, shown.c_str());
+    DText(dl, f_body, ImVec2(a.x + 12.0f * sc, a.y + (h - ts.y) * 0.5f), Cu(g_pal.onSurf), shown.c_str());
     if (sel) {
         float cx = b.x - 22.0f * sc, cy = a.y + h * 0.5f;
         ImVec2 ck[3] = { ImVec2(cx - 5.0f * sc, cy), ImVec2(cx - 1.5f * sc, cy + 3.5f * sc), ImVec2(cx + 5.5f * sc, cy - 4.0f * sc) };
