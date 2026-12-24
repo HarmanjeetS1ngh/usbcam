@@ -39,7 +39,7 @@
     <string name="camera_off_support">Off: streaming is stopped and the PC cannot start it</string>
 
     <string name="mic_switch_title">Microphone</string>
-    <string name="mic_on_support">On: your PC can use it for lip sync</string>
+    <string name="mic_on_support">On: your PC can use this phone’s mic</string>
     <string name="mic_off_support">Off: the PC cannot record from this phone</string>
     <string name="mic_perm_support">Off: turn on to allow microphone access</string>
 
