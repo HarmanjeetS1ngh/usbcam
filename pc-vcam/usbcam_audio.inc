@@ -157,6 +157,7 @@ private:
             sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_port = htons(5004); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
             DWORD tmo = 500; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof tmo);
             if (s != INVALID_SOCKET && connect(s, (const sockaddr*)&a, sizeof a) == 0) {
+                ulog("[audio] phone mic port open");
                 uint8_t h[12];
                 while (read_all(s, h, 12)) {
                     uint32_t len = ((uint32_t)h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3];
@@ -371,6 +372,10 @@ private:
                     lvl = lvl * 0.9 + 0.1 * (ms / n);
                 }
             }
+            if (phone && have_tw && ua_now100() - t_phone > 10000000LL) {   // no sound for 1 s: start clean instead of counting up
+                ulog("[audio] phone mic stopped sending, waiting for it");
+                have_tw = false; started = false; dinit = false;
+            }
             while (!phone) {
                 UINT32 np = 0;
                 HRESULT hr = cap->GetNextPacketSize(&np);
@@ -393,7 +398,7 @@ private:
                 cap->ReleaseBuffer(n);
                 lvl = lvl * 0.9 + 0.1 * (ms / n);
             }
-            if (!have_tw) { if (phone) { std::lock_guard<std::mutex> l(smu_); st_.phone_ok = false; st_.live = feed.want; } continue; }
+            if (!have_tw) { if (phone) { std::lock_guard<std::mutex> l(smu_); st_.phone_ok = false; st_.delay_ms = 0; st_.level_db = -90; st_.live = feed.want; } continue; }
 
             // ---- render: fill whatever the cable can take, reading the ring at the controlled position ----
             UINT32 pad = 0;

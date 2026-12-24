@@ -520,7 +520,9 @@ static int rx_trim(std::deque<RxPkt>& q) {
     return n;
 }
 
+static bool g_busy_refused = false;   // OBS holds the phone: not a fault, so never restart adb for it
 static void session() {
+    g_busy_refused = false;
     SOCKET ctl = INVALID_SOCKET; std::string r;
     for (int i = 0; i < 8 && g_run && need_stream(); i++) {
         ctl = tcp_connect(5002, 3000);
@@ -563,6 +565,7 @@ static void session() {
         if (r.find("\"busy\"") != std::string::npos || r.find("in use by another app") != std::string::npos) {
             // OBS (or another Timbra window) is already receiving this phone camera: wait quietly instead of taking it over
             set_status("camera in use by another app", "The phone camera is used by OBS. Use one at a time: close the Timbra window to use OBS, or remove the Timbra source from OBS to use the virtual camera.");
+            g_busy_refused = true;
             closesocket(ctl); sleep_ms(4000); return;
         }
         if (r.find("switched off") != std::string::npos) set_status("phone camera is switched off", "The camera is switched off in the Timbra app");
@@ -698,7 +701,7 @@ static void net_main() {
         session();
         // adb says "device" but the session keeps dying within seconds (stale forward, dead phone-side port): clean restart of the server
         static int quick_fails = 0;
-        if (g_run && (int64_t)GetTickCount64() - t0 < 6000) { if (++quick_fails >= 3) { quick_fails = 0; adb_restart_server("sessions keep failing"); } }
+        if (g_run && !g_busy_refused && (int64_t)GetTickCount64() - t0 < 6000) { if (++quick_fails >= 3) { quick_fails = 0; adb_restart_server("sessions keep failing"); } }
         else quick_fails = 0;
         if (g_run) sleep_ms(800);
     }

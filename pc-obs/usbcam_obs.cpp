@@ -66,6 +66,7 @@ struct Src {
     std::string caps, actual;   // phone capability JSON and "what the phone is really sending" text (guarded by smu)
     // clock sync (phone clock -> our steady clock)
     int64_t off = 0, off2 = 0; bool off_ok = false, off2_ok = false; int dom = 0;
+    std::atomic<int> vlat_ms{-1};   // smoothed capture -> OBS delay of the picture; the sound is stamped to match
 };
 
 static void set_status(Src* s, const std::string& st) {
@@ -153,6 +154,7 @@ static bool adb_ready(Src* s) {
     if (adb(s, "get-state") != "device") return false;
     adb(s, "forward tcp:5000 tcp:5000");
     adb(s, "forward tcp:5002 tcp:5002");
+    adb(s, "forward tcp:5004 tcp:5004");
     return true;
 }
 
@@ -267,6 +269,34 @@ static bool output(Src* s, Dec& d) {
 }
 
 // ---------- one phone session ----------
+// phone microphone -> this source's audio. Each packet carries its capture time on the phone's monotonic clock.
+static void audio_main(Src* s, std::atomic<bool>* alive) {
+    std::vector<uint8_t> pcm(65536);
+    while (s->run && *alive) {
+        sock_t a = tcp_connect(5004, 500);
+        if (a != SOCK_BAD) {
+            uint8_t h[12];
+            while (s->run && *alive && read_n(a, h, 12)) {
+                uint32_t len = ((uint32_t)h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3];
+                if (len == 0 || len > pcm.size() || (len & 1)) break;
+                int64_t pts = 0; for (int i = 4; i < 12; i++) pts = (pts << 8) | h[i];
+                if (!read_n(a, pcm.data(), len)) break;
+                const int lat = s->vlat_ms;
+                if (lat < 0 || !s->off2_ok) continue;                  // no picture yet: nothing to line up with
+                const int64_t age_us = now_us() - (pts + s->off2);
+                const int64_t delay_us = (int64_t)(lat > 17 ? lat - 17 : 0) * 1000;   // 17 ms: exposure starts before the moment the picture shows
+                obs_source_audio au = {};
+                au.data[0] = pcm.data(); au.frames = len / 2; au.speakers = SPEAKERS_MONO;
+                au.format = AUDIO_FORMAT_16BIT; au.samples_per_sec = 48000;
+                au.timestamp = (uint64_t)((int64_t)os_gettime_ns() + (delay_us - age_us) * 1000);
+                obs_source_output_audio(s->src, &au);
+            }
+            CLOSESOCK(a);
+        }
+        for (int i = 0; i < 50 && s->run && *alive; i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+}
+
 static void session(Src* s) {
     sock_t ctl = SOCK_BAD; std::string r;
     for (int i = 0; i < 8 && s->run; i++) {
@@ -328,6 +358,9 @@ static void session(Src* s) {
     std::vector<uint8_t> buf(1 << 20);
     uint8_t h[13];
     int64_t t_stat = now_us(), dec_us = 0, lat_sum = 0; int n_dec = 0, n_lat = 0;
+    s->vlat_ms = -1;
+    std::atomic<bool> au_alive{true};
+    std::thread au(audio_main, s, &au_alive);
     while (s->run) {
         if (!read_n(vid, h, 13)) break;
         uint32_t len = ((uint32_t)h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3];
@@ -350,7 +383,11 @@ static void session(Src* s) {
                     s->dom = (lm > -50 && lm < 3000) ? 2 : (lb > -50 && lb < 3000) ? 1 : 3;
                     LOG(LOG_INFO, "frame timestamps use the phone's %s clock", s->dom == 2 ? "monotonic" : s->dom == 1 ? "elapsedRealtime" : "UNKNOWN");
                 }
-                if (s->dom == 1 || s->dom == 2) { lat_sum += (int64_t)(s->dom == 2 ? lm : lb); n_lat++; }
+                if (s->dom == 1 || s->dom == 2) {
+                    const int ms = (int)(s->dom == 2 ? lm : lb), old = s->vlat_ms;
+                    s->vlat_ms = old < 0 ? ms : (old * 15 + ms + 8) / 16;
+                    lat_sum += ms; n_lat++;
+                }
             }
         }
         int64_t now = now_us();
@@ -361,6 +398,7 @@ static void session(Src* s) {
             n_dec = 0; dec_us = 0; lat_sum = 0; n_lat = 0; t_stat = now;
         }
     }
+    au_alive = false; au.join();
     dec_close(d);
     std::string dummy;
     if (!s->run) ctl_cmd(ctl, "{\"cmd\":\"stop\"}", dummy);
@@ -410,6 +448,7 @@ static void* src_create(obs_data_t* settings, obs_source_t* source) {
 #ifdef _WIN32
     static std::once_flag once; std::call_once(once, [] { WSADATA w; WSAStartup(MAKEWORD(2, 2), &w); });
 #endif
+    obs_source_set_async_decoupled(source, true);   // sound follows its own time stamps, not the unbuffered video
     obs_source_set_async_unbuffered(source, true);   // show frames as soon as they arrive: the whole point of this plugin
     read_cfg(s, settings);
     s->visible = obs_source_showing(source);
@@ -554,7 +593,7 @@ static obs_source_info g_info = {};
 bool obs_module_load(void) {
     g_info.id = "usbcam_source";
     g_info.type = OBS_SOURCE_TYPE_INPUT;
-    g_info.output_flags = OBS_SOURCE_ASYNC_VIDEO | OBS_SOURCE_DO_NOT_DUPLICATE;
+    g_info.output_flags = OBS_SOURCE_ASYNC_VIDEO | OBS_SOURCE_AUDIO | OBS_SOURCE_DO_NOT_DUPLICATE;
     g_info.get_name = get_name;
     g_info.create = src_create;
     g_info.destroy = src_destroy;

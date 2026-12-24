@@ -395,3 +395,8 @@ Bug: after boot / over time the phone stops connecting; user had to revoke USB d
 - New PhoneMic.kt: port 5004, [4B len][8B capture us, CLOCK_MONOTONIC][48k mono PCM16]; records only while the PC is connected. New permissions RECORD_AUDIO, FOREGROUND_SERVICE_MICROPHONE.
 - PC: mic id "phone" = "Phone microphone" in the mic list (opt-in; PC mics unchanged). Needs virtual camera on + VB-Cable. adb forwards 5004.
 - Session has a side thread: status every 1.5 s (GUI), clock offset every 20 s (kept only if round trip is not much worse than at start). ctl_cmd is mutex-guarded.
+
+## M23 (syntax-checked only, not built or run)
+- "camera in use" no longer counts towards the adb restart (it was restarting adb while OBS held the phone).
+- Phone mic stall: audio resets and logs "phone mic stopped sending" (delay was climbing to 60 s). Root cause of the stall still unknown.
+- OBS plugin now outputs the phone mic (port 5004), time-stamped to match its picture. Works only while the desktop app is closed.
