@@ -119,6 +119,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusAction: MaterialButton
     private lateinit var swCam: KeySwitch
     private lateinit var camSupport: TextView
+    private lateinit var swMic: KeySwitch
+    private lateinit var micSupport: TextView
     private lateinit var presetGroup: MaterialButtonToggleGroup
     private lateinit var summaryTv: TextView
     private lateinit var ddCam: MaterialAutoCompleteTextView
@@ -153,9 +155,10 @@ class MainActivity : AppCompatActivity() {
         buildUi()
 
         if (b == null) { // not after a rotation: the service is already running and must not get the launch extras again
-            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                val p = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.CAMERA, Manifest.permission.POST_NOTIFICATIONS)
-                        else arrayOf(Manifest.permission.CAMERA)
+            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                val p = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+                        else arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
                 requestPermissions(p, 1)
             } else launch()
         }
@@ -259,8 +262,22 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) {
         super.onRequestPermissionsResult(rc, p, r)
+        syncMic()
+        // asked from the switch and Android will not show the dialog again: open the app's settings page
+        if (rc == 2 && r.isNotEmpty() && !micAllowed() && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO))
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launch()
         refreshStatus()
+    }
+
+    private fun micAllowed() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** The switch shows what is really possible: wanted by the user AND allowed by Android. */
+    private fun syncMic() {
+        val wanted = Prefs(this).mic
+        val on = wanted && micAllowed()
+        if (swMic.isChecked != on) { val was = syncing; syncing = true; swMic.isChecked = on; syncing = was }
+        micSupport.setText(if (on) R.string.mic_on_support else if (wanted) R.string.mic_perm_support else R.string.mic_off_support)
     }
 
     private fun launch() {
@@ -387,6 +404,8 @@ class MainActivity : AppCompatActivity() {
         statusAction = findViewById(R.id.status_action)
         swCam = findViewById(R.id.sw_cam)
         camSupport = findViewById(R.id.cam_support)
+        swMic = findViewById(R.id.sw_mic)
+        micSupport = findViewById(R.id.mic_support)
         presetGroup = findViewById(R.id.preset_group)
         summaryTv = findViewById(R.id.preset_summary)
         ddCam = findViewById(R.id.dd_cam); ddRes = findViewById(R.id.dd_res); ddFps = findViewById(R.id.dd_fps); ddBr = findViewById(R.id.dd_br)
@@ -433,6 +452,17 @@ class MainActivity : AppCompatActivity() {
                 .setAction(if (on) UsbCamService.ACTION_CAM_ON else UsbCamService.ACTION_CAM_OFF))
         }
         findViewById<View>(R.id.row_camera).setOnClickListener { swCam.performClick() }
+
+        // microphone on/off
+        syncMic()
+        swMic.setOnCheckedChangeListener { _, on ->
+            if (!syncing) {
+                Prefs(this).mic = on
+                if (on && !micAllowed()) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
+                else syncMic()
+            }
+        }
+        findViewById<View>(R.id.row_mic).setOnClickListener { swMic.performClick() }
 
         // status card button
         statusAction.setOnClickListener {
@@ -704,6 +734,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshStatus() {
+        syncMic()
         val s = UsbCamService
         val st = stateNow()
         val isLive = st.title == R.string.st_streaming

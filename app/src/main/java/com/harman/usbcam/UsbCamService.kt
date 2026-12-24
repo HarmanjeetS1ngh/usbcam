@@ -144,9 +144,16 @@ class UsbCamService : Service() {
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", quit)
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
-        else startForeground(1, n)
+        if (Build.VERSION.SDK_INT >= 30) {
+            val cam = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+            val wantMic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            try { startForeground(1, n, if (wantMic) cam or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else cam) }
+            catch (e: SecurityException) { startForeground(1, n, cam) } // Android may refuse the mic type from the background
+        } else startForeground(1, n)
+        if (mic == null) mic = PhoneMic { Prefs(this).mic }.also { it.start() }
     }
+
+    private var mic: PhoneMic? = null
 
     private fun setStatus(msg: String) {
         status = msg
@@ -187,6 +194,7 @@ class UsbCamService : Service() {
         ui.removeCallbacks(guardTick)
         synchronized(lock) { stopStream() }
         control?.stop(); control = null
+        mic?.stop(); mic = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -196,6 +204,7 @@ class UsbCamService : Service() {
         ui.removeCallbacks(guardTick)
         synchronized(lock) { stopStream() }
         control?.stop(); control = null
+        mic?.stop(); mic = null
         super.onDestroy()
     }
 

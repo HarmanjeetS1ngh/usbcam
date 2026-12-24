@@ -1484,6 +1484,7 @@ static void gui_loop() {
             if (!gs.s.mic_sync) msub = "Off";
             else if (!g_vcam_on.load()) msub = "Starts with the virtual camera";
             else if (us.cable_missing) { msub = "Needs the free VB-Cable"; mcol = &g_pal.warn; }
+            else if (us.running && us.live && gs.s.mic == "phone" && !us.phone_ok) { msub = "No phone mic: turn it on in the phone app"; mcol = &g_pal.warn; }
             else if (us.running && us.live) { char b[96]; snprintf(b, sizeof b, "In sync" SEP "voice delayed %.0f ms", us.delay_ms); msub = b; mcol = &g_pal.ok; }
             else if (us.running) msub = "Waiting for the video";
             else msub = us.state.empty() ? "Starting" : us.state;
@@ -1501,11 +1502,13 @@ static void gui_loop() {
                     for (const UaDev& d : mics) if (!ua_is_cable_name(d.name)) pick.push_back(&d);
                     std::string cur = "Windows default microphone";
                     for (const UaDev* d : pick) if (!gs.s.mic.empty() && ua_utf8(d->id.c_str()) == gs.s.mic) cur = d->name;
-                    if (ModernCombo("##micsel", cur.c_str(), (int)pick.size() + 1)) {
+                    if (gs.s.mic == "phone") cur = "Phone microphone";
+                    if (ModernCombo("##micsel", cur.c_str(), (int)pick.size() + 2)) {
                         if (ComboItem(0, "Windows default microphone", gs.s.mic.empty())) { gs.s.mic.clear(); g_audio.set_mic(std::wstring()); settings_save(gs.s); }
+                        if (ComboItem(1, "Phone microphone", gs.s.mic == "phone")) { gs.s.mic = "phone"; gs.s.mic_trim = 0; g_audio.set_trim_ms(0); g_audio.set_mic(L"phone"); settings_save(gs.s); }
                         for (int i = 0; i < (int)pick.size(); i++) {
                             std::string id8 = ua_utf8(pick[i]->id.c_str());
-                            if (ComboItem(i + 1, pick[i]->name.c_str(), id8 == gs.s.mic)) { gs.s.mic = id8; g_audio.set_mic(pick[i]->id); settings_save(gs.s); }
+                            if (ComboItem(i + 2, pick[i]->name.c_str(), id8 == gs.s.mic)) { gs.s.mic = id8; g_audio.set_mic(pick[i]->id); settings_save(gs.s); }
                         }
                         ComboEnd();
                     }

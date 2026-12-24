@@ -120,6 +120,61 @@ static int64_t ua_now100() {   // QPC in 100 ns units (the unit WASAPI uses for 
     return (int64_t)((double)c.QuadPart * 1e7 / (double)f.QuadPart);
 }
 
+// phone clock -> PC now_us() offset, filled by the video session
+static std::atomic<int64_t> g_ap_off{0};
+static std::atomic<bool> g_ap_off_ok{false};
+
+struct PhoneChunk { std::vector<int16_t> pcm; int64_t pts = 0; };
+
+// reads the phone microphone (port 5004) on its own thread; connects only while video is live
+class PhoneFeed {
+public:
+    std::atomic<bool> want{false};
+    void start() { th_ = std::thread([this] { run(); }); }
+    void stop() { quit_ = true; if (th_.joinable()) th_.join(); }
+    bool take(PhoneChunk& c) {
+        std::lock_guard<std::mutex> l(mu_);
+        if (q_.empty()) return false;
+        c = std::move(q_.front()); q_.pop_front(); return true;
+    }
+private:
+    std::thread th_; std::atomic<bool> quit_{false}; std::mutex mu_; std::deque<PhoneChunk> q_;
+    bool read_all(SOCKET s, void* p, int n) {
+        char* c = (char*)p; int idle = 0;
+        while (n > 0) {
+            if (quit_ || !want) return false;
+            int k = recv(s, c, n, 0);
+            if (k > 0) { c += k; n -= k; idle = 0; continue; }
+            if (k < 0 && WSAGetLastError() == WSAETIMEDOUT && ++idle < 6) continue;
+            return false;
+        }
+        return true;
+    }
+    void run() {
+        while (!quit_) {
+            if (!want) { sleep_ms(200); continue; }
+            SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            sockaddr_in a = {}; a.sin_family = AF_INET; a.sin_port = htons(5004); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            DWORD tmo = 500; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof tmo);
+            if (s != INVALID_SOCKET && connect(s, (const sockaddr*)&a, sizeof a) == 0) {
+                uint8_t h[12];
+                while (read_all(s, h, 12)) {
+                    uint32_t len = ((uint32_t)h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3];
+                    if (len == 0 || len > 65536 || (len & 1)) break;
+                    PhoneChunk c; for (int i = 4; i < 12; i++) c.pts = (c.pts << 8) | h[i];
+                    c.pcm.resize(len / 2);
+                    if (!read_all(s, c.pcm.data(), (int)len)) break;
+                    std::lock_guard<std::mutex> l(mu_);
+                    q_.push_back(std::move(c));
+                    if (q_.size() > 200) q_.pop_front();
+                }
+            }
+            if (s != INVALID_SOCKET) closesocket(s);
+            for (int i = 0; i < 5 && !quit_; i++) sleep_ms(200);
+        }
+    }
+};
+
 struct UaStatus {
     bool enabled = false, running = false;
     std::string state;          // short line for the window
@@ -130,7 +185,7 @@ struct UaStatus {
     double fs_ms = 0;
     double level_db = -90;      // microphone level
     int underruns = 0, jumps = 0;
-    bool cable_missing = false, live = false;
+    bool cable_missing = false, live = false, phone_ok = false;
 };
 
 class AudioSync {
@@ -201,7 +256,9 @@ private:
                 sleep_ms(1500); continue;
             }
             std::wstring want; { std::lock_guard<std::mutex> l(cmu_); want = mic_id_; }
-            bool have = want.empty() ? ua_default_mic(mic) : ua_find_dev(true, want, mic);
+            bool have;
+            if (want == L"phone") { mic.id = want; mic.name = "Phone microphone"; have = true; }
+            else have = want.empty() ? ua_default_mic(mic) : ua_find_dev(true, want, mic);
             if (!have && !want.empty()) have = ua_default_mic(mic);   // the chosen microphone is unplugged: use the default one meanwhile
             if (!have) {
                 set_state("No microphone found", false);
@@ -243,7 +300,11 @@ private:
         HANDLE evC = CreateEventW(nullptr, FALSE, FALSE, nullptr), evR = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         IAudioClient *cc = nullptr, *rc = nullptr;
         IAudioCaptureClient* cap = nullptr; IAudioRenderClient* ren = nullptr;
+        const bool phone = mic.id == L"phone";
+        PhoneFeed feed;
+        int64_t t_phone = 0;
         auto cleanup = [&]() {
+            feed.stop();
             if (cc) cc->Stop();
             if (rc) rc->Stop();
             if (cap) cap->Release();
@@ -252,17 +313,18 @@ private:
             if (rc) rc->Release();
             CloseHandle(evC); CloseHandle(evR);
         };
-        if (!open_client(mic, true, &cc, evC, err) || !open_client(out, false, &rc, evR, err)) { cleanup(); return err; }
-        if (FAILED(cc->GetService(__uuidof(IAudioCaptureClient), (void**)&cap)) || FAILED(rc->GetService(__uuidof(IAudioRenderClient), (void**)&ren))) { cleanup(); return "audio service not available"; }
+        if ((!phone && !open_client(mic, true, &cc, evC, err)) || !open_client(out, false, &rc, evR, err)) { cleanup(); return err; }
+        if ((!phone && FAILED(cc->GetService(__uuidof(IAudioCaptureClient), (void**)&cap))) || FAILED(rc->GetService(__uuidof(IAudioRenderClient), (void**)&ren))) { cleanup(); return "audio service not available"; }
         UINT32 rbuf = 0; rc->GetBufferSize(&rbuf);
         {   // start the cable with one buffer of silence
             BYTE* p = nullptr;
             if (SUCCEEDED(ren->GetBuffer(rbuf, &p)) && p) ren->ReleaseBuffer(rbuf, AUDCLNT_BUFFERFLAGS_SILENT);
         }
-        if (FAILED(cc->Start()) || FAILED(rc->Start())) { cleanup(); return "could not start audio"; }
+        if ((!phone && FAILED(cc->Start())) || FAILED(rc->Start())) { cleanup(); return "could not start audio"; }
         { std::lock_guard<std::mutex> l(smu_); st_.mic = mic.name; st_.out = out.name; st_.underruns = 0; st_.jumps = 0; }
         ulog("[audio] mic sync running: \"%s\" -> \"%s\"", mic.name.c_str(), out.name.c_str());
         set_state("Running", true);
+        if (phone) feed.start();
 
         // ring of captured sound: stereo float, absolute frame index w (never wraps), time of the end of the newest packet
         const int64_t CAP = (int64_t)RATE * 8;
@@ -292,7 +354,24 @@ private:
             DWORD wr = WaitForMultipleObjects(2, ev, FALSE, 100);
             if (wr == WAIT_FAILED) { cleanup(); return "audio wait failed"; }
             // ---- capture: drain every waiting packet into the ring ----
-            for (;;) {
+            if (phone) {
+                { std::lock_guard<std::mutex> l(vmu_); feed.want = g_ap_off_ok && last_video_100_ != 0 && ua_now100() - last_video_100_ < 25000000LL; }
+                PhoneChunk c;
+                while (feed.take(c)) {
+                    const UINT32 n = (UINT32)c.pcm.size();
+                    double ms = 0;
+                    for (UINT32 i = 0; i < n; i++) {
+                        float v = c.pcm[i] / 32768.0f;
+                        size_t k = (size_t)((w + i) % CAP) * 2; ring[k] = v; ring[k + 1] = v;
+                        ms += (double)v * v;
+                    }
+                    const int64_t ago_us = now_us() - (c.pts + g_ap_off.load());   // how long since this sound was captured
+                    w += n; tw = ua_now100() - ago_us * 10 + (int64_t)n * 10000000LL / RATE; have_tw = true;
+                    t_phone = ua_now100();
+                    lvl = lvl * 0.9 + 0.1 * (ms / n);
+                }
+            }
+            while (!phone) {
                 UINT32 np = 0;
                 HRESULT hr = cap->GetNextPacketSize(&np);
                 if (hr == AUDCLNT_E_DEVICE_INVALIDATED) { cleanup(); return "microphone was unplugged"; }
@@ -314,7 +393,7 @@ private:
                 cap->ReleaseBuffer(n);
                 lvl = lvl * 0.9 + 0.1 * (ms / n);
             }
-            if (!have_tw) continue;
+            if (!have_tw) { if (phone) { std::lock_guard<std::mutex> l(smu_); st_.phone_ok = false; st_.live = feed.want; } continue; }
 
             // ---- render: fill whatever the cable can take, reading the ring at the controlled position ----
             UINT32 pad = 0;
@@ -385,7 +464,7 @@ private:
             }
             {
                 std::lock_guard<std::mutex> l(smu_);
-                st_.delay_ms = started ? act_delay : 0; st_.goal_ms = dcur; st_.video_ms = vid; st_.fs_ms = fsm; st_.live = live;
+                st_.phone_ok = !phone || (ua_now100() - t_phone) < 10000000LL; st_.delay_ms = started ? act_delay : 0; st_.goal_ms = dcur; st_.video_ms = vid; st_.fs_ms = fsm; st_.live = live;
                 st_.level_db = lvl > 1e-9 ? 10.0 * std::log10(lvl) : -90.0; st_.underruns = underruns; st_.jumps = jumps;
                 st_.state = started ? (live ? "In sync with the video" : "No live video") : "Starting";
             }

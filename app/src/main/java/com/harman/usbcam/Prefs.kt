@@ -27,5 +27,8 @@ class Prefs(ctx: Context) {
     var guard: Boolean
         get() = sp.getBoolean("guard", true)
         set(v) { sp.edit().putBoolean("guard", v).apply() }
+    var mic: Boolean
+        get() = sp.getBoolean("mic", true)
+        set(v) { sp.edit().putBoolean("mic", v).apply() }
     val hasChoice: Boolean get() = w > 0 && h > 0
 }

@@ -367,7 +367,9 @@ static bool read_n(SOCKET s, uint8_t* b, size_t n) {
     while (o < n) { int k = recv(s, (char*)b + o, (int)(n - o), 0); if (k <= 0) return false; o += (size_t)k; }
     return true;
 }
+static std::mutex g_ctlmu;   // one request/reply at a time: the decode loop and the control thread share the socket
 static bool ctl_cmd(SOCKET s, const std::string& json, std::string& reply) {
+    std::lock_guard<std::mutex> lk(g_ctlmu);
     std::string m = json + "\n";
     if (send(s, m.data(), (int)m.size(), 0) <= 0) return false;
     reply.clear();
@@ -420,7 +422,7 @@ static bool adb_ready() {
     if (st != prev) { ulog("[adb] state: %s", st.empty() ? "(no output)" : st.c_str()); prev = st; }
     if (st == "device") {
         bad_since = 0; restarts = 0; g_adb_hint.clear();
-        for (int port : { 5000, 5002 }) {
+        for (int port : { 5000, 5002, 5004 }) {
             std::string f = run_out("adb forward tcp:" + std::to_string(port) + " tcp:" + std::to_string(port) + " 2>&1", 10000);
             if (f.find("error") != std::string::npos) { ulog("[adb] forward %d failed: %s", port, f.c_str()); adb_restart_server("forward failed"); return false; }
         }
@@ -541,6 +543,9 @@ static void session() {
         if (p && t1 - t0 < best) { best = t1 - t0; off = (t0 + t1) / 2 - p; if (pm) { off2 = (t0 + t1) / 2 - pm; has2 = true; } }
     }
     g_off = off; g_off_ok = best != INT64_MAX; g_off2 = off2; g_off2_ok = has2; g_dom = 0;
+#ifdef UCV_GUI
+    g_ap_off = off2; g_ap_off_ok = has2;
+#endif
 
     g_restart = false;
     flush_sel(ctl);   // a choice made in the window while the phone was not connected goes out before the stream starts
@@ -587,16 +592,41 @@ static void session() {
     Rx rx;
     std::thread rt(rx_thread, vid, &rx);
     bool idle_stop = false, restart = false;
-    int64_t t_pst = 0, t_kreq = 0;
+    int64_t t_kreq = 0;
+    // status and clock checks run here so a slow reply never holds up video decoding
+    std::atomic<bool> side_run{true};
+    std::thread side([&] {
+        int64_t t_pst = 0, t_clk = now_us(), base_rtt = best;
+        while (side_run && g_run) {
+            sleep_ms(100);
+            if (g_gui_active && now_us() - t_pst > 1500000) {   // battery / temperature for the window
+                t_pst = now_us();
+                std::string sr;
+                if (ctl_cmd(ctl, "{\"cmd\":\"status\"}", sr)) { std::lock_guard<std::mutex> l(g_infomu); g_pstatus = sr; }
+            }
+            if (now_us() - t_clk < 20000000) continue;          // every 20 s: the two clocks drift apart
+            t_clk = now_us();
+            int64_t b = INT64_MAX, o = 0, o2 = 0; bool h2 = false; std::string tr;
+            for (int i = 0; i < 6 && side_run; i++) {
+                int64_t t0 = now_us();
+                if (!ctl_cmd(ctl, "{\"cmd\":\"time\"}", tr)) break;
+                int64_t t1 = now_us(), p = json_int(tr, "\"t_us\":"), pm = json_int(tr, "\"mono_us\":");
+                if (p && t1 - t0 < b) { b = t1 - t0; o = (t0 + t1) / 2 - p; if (pm) { o2 = (t0 + t1) / 2 - pm; h2 = true; } }
+            }
+            if (b == INT64_MAX || (base_rtt != INT64_MAX && b > base_rtt * 2 + 2000)) continue;   // busy link: keep the old value
+            g_off = o; g_off_ok = true;
+            if (h2) {
+                g_off2 = o2; g_off2_ok = true;
+#ifdef UCV_GUI
+                g_ap_off = o2; g_ap_off_ok = true;
+#endif
+            }
+        }
+    });
     while (g_run) {
         if (g_restart.exchange(false)) { restart = true; break; }                          // the GUI changed the picture settings
         if (flush_sel(ctl)) { restart = true; break; }                                     // picture choice from the window saved on the phone: restart with it
         if (!g_gui_active && !consumer_recent((int64_t)g_cfg.idle_s * 1000)) { idle_stop = true; break; }   // no app has used the camera for a while
-        if (g_gui_active && now_us() - t_pst > 1500000) {                                  // battery / temperature for the window
-            t_pst = now_us();
-            std::string sr;
-            if (ctl_cmd(ctl, "{\"cmd\":\"status\"}", sr)) { std::lock_guard<std::mutex> l(g_infomu); g_pstatus = sr; }
-        }
         RxPkt p; size_t qn = 0; bool need_key = false;
         {
             std::unique_lock<std::mutex> l(rx.mu);
@@ -644,6 +674,7 @@ static void session() {
             t0 = t2;
         }
     }
+    side_run = false; side.join();
     shutdown(vid, SD_BOTH); rt.join();
     dec_close(d);
     std::string dummy;
